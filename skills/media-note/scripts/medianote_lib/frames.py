@@ -168,6 +168,9 @@ def export_frames(work: Path, picks: list[int], dest_dir: Path, start_number: in
     missing = [p for p in picks if p not in by_id]
     if missing:
         raise MediaNoteError(f"Unknown candidate ids: {missing}")
+    if not Path(data["video"]).is_file():
+        raise MediaNoteError(f"Video {data['video']} is gone (removed by `cleanup`); rerun `frames <URL>` to download it "
+                             "again, candidate ids stay the same.")
     dest_dir.mkdir(parents=True, exist_ok=True)
     exported = []
     for number, pick in enumerate(picks, start=start_number):

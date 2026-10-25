@@ -33,6 +33,8 @@ def _add_asr_options(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--max-seconds", type=float, help="smoke test: only the first N seconds")
     parser.add_argument("--convert", choices=["auto", "always", "never"], default="auto",
                         help="Simplified→Taiwan Traditional conversion (auto = only when Simplified is detected)")
+    parser.add_argument("--keep-media", action="store_true",
+                        help="keep the downloaded audio after ASR (default: delete it to save disk space)")
 
 
 def _add_episode_options(parser: argparse.ArgumentParser) -> None:
@@ -92,6 +94,22 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--title", required=True)
     p.add_argument("--folder", help="override the vault's default notes folder (relative to vault root)")
     p.set_defaults(func=commands.paths_cmd)
+
+    p = sub.add_parser("overview", help="render the overview reading map (SVG) from a JSON spec")
+    p.add_argument("--spec", required=True, help="overview JSON in the work directory (lanes, items, edges)")
+    p.add_argument("--out", required=True, help="SVG path inside the note's attachments folder")
+    p.add_argument("--width", type=int, default=960, help="SVG viewBox width")
+    p.add_argument("--embed-width", type=int, default=720, help="display width in the Obsidian embed")
+    p.add_argument("--preview", help="PNG preview path (default: next to the spec)")
+    p.add_argument("--replace", action="store_true", help="overwrite an existing unpublished draft SVG")
+    p.set_defaults(func=commands.overview_cmd)
+
+    p = sub.add_parser("cleanup", help="delete downloaded video/audio and thumbnails from the cache")
+    p.add_argument("--work", nargs="+", help="work_dir(s) printed by transcript/frames")
+    p.add_argument("--all", action="store_true", help="every work directory in the cache")
+    p.add_argument("--min-age-hours", type=float, default=0.0, help="skip media touched more recently than this")
+    p.add_argument("--dry-run", action="store_true")
+    p.set_defaults(func=commands.cleanup_cmd)
 
     p = sub.add_parser("check", help="validate a finished note")
     p.add_argument("note")
