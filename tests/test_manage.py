@@ -1,5 +1,6 @@
 import importlib.util
 import json
+import os
 from pathlib import Path
 import tempfile
 import unittest
@@ -91,6 +92,43 @@ class InstallerTests(unittest.TestCase):
         self.data["local_skills"] = [{"name": "private-skill", "source": ".local/skills/private-skill", "platforms": ["codex", "claude"]}]
         self.save()
         self.assertEqual(len(manage.install(self.root, self.home, "apply")["notices"]), 1)
+
+    def test_links_from_moved_checkout_are_repointed(self):
+        manage.install(self.root, self.home, "apply")
+        moved = Path(self.temp.name) / "Project/repository"
+        moved.parent.mkdir()
+        self.root.rename(moved)
+        self.assertFalse((self.home / ".claude/skills/example").exists())
+        self.assertTrue(manage.install(moved, self.home, "apply")["changes"])
+        self.assertEqual((self.home / ".claude/skills/example").resolve(), (moved / "skills/example").resolve())
+        self.assertEqual((self.home / ".codex/AGENTS.md").resolve(), (moved / ".local/generated/codex-instructions.md").resolve())
+        self.assertTrue(manage.install(moved, self.home, "check")["clean"])
+
+    def test_dangling_link_to_other_path_still_conflicts(self):
+        link = self.home / ".claude/skills/example"
+        link.parent.mkdir(parents=True)
+        target = Path(self.temp.name) / "other-tool/example"
+        link.symlink_to(target)
+        with self.assertRaises(manage.Conflict):
+            manage.install(self.root, self.home, "apply")
+        self.assertEqual(os.readlink(link), str(target))
+
+    def test_live_link_to_other_checkout_still_conflicts(self):
+        other = Path(self.temp.name) / "second-clone/skills/example"
+        other.mkdir(parents=True)
+        link = self.home / ".claude/skills/example"
+        link.parent.mkdir(parents=True)
+        link.symlink_to(other)
+        with self.assertRaises(manage.Conflict):
+            manage.install(self.root, self.home, "apply")
+        self.assertEqual(link.resolve(), other.resolve())
+
+    def test_retired_link_from_moved_checkout_removed(self):
+        old = self.home / ".claude/skills/old-skill"
+        old.parent.mkdir(parents=True)
+        old.symlink_to(Path(self.temp.name) / "previous-location/skills/old-skill")
+        manage.install(self.root, self.home, "apply")
+        self.assertFalse(old.is_symlink())
 
 
 if __name__ == "__main__":

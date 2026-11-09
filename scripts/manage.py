@@ -24,6 +24,23 @@ def inside(path: Path, parent: Path) -> bool:
         return False
 
 
+def moved_checkout_link(path: Path, root: Path, source: Path) -> bool:
+    """Is path a dangling link to source's place in an earlier location of this checkout?
+
+    Moving the repository leaves absolute links aimed at the old path. Their targets are gone,
+    so they hold no personal content, and they name the same repository-relative file, so
+    repointing them is safe. Live links and links to any other path remain conflicts.
+    """
+    if not path.is_symlink() or path.exists():
+        return False
+    try:
+        tail = source.relative_to(root).parts
+    except ValueError:
+        return False
+    target = Path(os.readlink(path)).parts
+    return len(target) > len(tail) and target[-len(tail):] == tail
+
+
 def read_manifest(root: Path) -> dict:
     data = json.loads((root / "manifest.json").read_text())
     if data.get("schema") != 1:
@@ -98,7 +115,7 @@ def build_plan(root: Path, home: Path):
             path = base / name
             if not (path.exists() or path.is_symlink()):
                 continue
-            if path.is_symlink() and inside(path, root):
+            if path.is_symlink() and (inside(path, root) or moved_checkout_link(path, root, root / "skills" / name)):
                 removals.append(path)
             else:
                 raise Conflict(f"Retired unmanaged install remains; review migration ownership: {path}")
@@ -109,7 +126,7 @@ def build_plan(root: Path, home: Path):
         if not inside(path.parent, home):
             raise Conflict(f"Destination parent escapes the requested home: {path}")
         if path.is_symlink():
-            if path.resolve() != source.resolve() and not inside(path, root):
+            if path.resolve() != source.resolve() and not inside(path, root) and not moved_checkout_link(path, root, source):
                 raise Conflict(f"Unmanaged link conflict: {path}")
         elif path.exists():
             raise Conflict(f"Existing real file/directory requires one-time migration: {path}")
