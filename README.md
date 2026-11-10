@@ -14,7 +14,9 @@ Codex 與 Claude Code 的唯一個人技能及協作設定來源。agentkit 的�
 
 安裝入口：Codex 使用 `~/.agents/skills/`；Claude Code 使用 `~/.claude/skills/`。不再往 `~/.codex/skills/` 複製個人技能。平台內建、帳號同步及外掛內容仍由原平台管理。
 
-安裝腳本只讀 [manifest.json](manifest.json)，不會把所有資料夾掃過後全部安裝。遇到未納管的實體檔案或連結會在任何寫入前停止，避免覆蓋個人內容。退役名稱不允許出現在啟用清單；不會自動恢復封存內容。
+安裝腳本只讀 [manifest.json](manifest.json)，不會把所有資料夾掃過後全部安裝。遇到未納管的實體檔案或連結會在任何寫入前停止，避免覆蓋個人內容。唯一例外是搬移 repository 後留下的斷連結：目標已不存在、且指向舊位置的同一相對路徑時，直接改指新位置。退役名稱不允許出現在啟用清單；不會自動恢復封存內容。
+
+兩個工具裝的是同一套：每個 skill 都必須同時登記 `codex` 和 `claude`，否則安裝前就停止。指向 SKHub、但已經不在清單上的連結（刪除、停用或改名的 skill）會從兩邊一起移除。skill 資料夾裡不是 SKHub 管的項目只會列在 `notices`，不會被動到；平台自己的 `~/.claude/skills/synced/` 和 `~/.codex/skills/.system/` 不列入。
 
 ## 唯一維護位置
 
@@ -24,6 +26,7 @@ Codex 與 Claude Code 的唯一個人技能及協作設定來源。agentkit 的�
 | 安裝清單、退役名稱與替代去向 | `manifest.json` |
 | 共用個人協作準則 | `profiles/common.md` |
 | Codex 專屬補充 | `profiles/codex.md` |
+| Claude Code 專屬補充 | `profiles/claude.md` |
 | Codex 既有代理設定 | `platforms/codex/agents/` |
 | 個人語氣校準與未公開套件 | `.local/skills/`（不提交） |
 | vault 路徑與研究入口 | `.local/config/`（不提交） |
@@ -35,11 +38,21 @@ Codex 與 Claude Code 的唯一個人技能及協作設定來源。agentkit 的�
 
 `development-profile` 管理共用政策，按需求讀取規劃、除錯、review/handoff 與明確要求時的 strict TDD。新軟體專案以 OpenSpec + ADR 為預設，沿用專案已有慣例。測試與審查依風險和已接受的規則決定，不強制每次都啟動多個代理、固定覆蓋率或重做驗證。
 
-`backend-development` 吸收 API、FastAPI、資料庫遷移、PostgreSQL、部署、容器、錯誤處理、工具伺服器及 LLM 評估／成本的條件式參考。`coding-standards`、`python-patterns`、`python-testing`、`search-first`、`git-workflow`、`security-review` 和 `selective-delegation` 分別處理具體工作。
+`backend-development` 吸收 API、FastAPI、資料庫遷移、PostgreSQL、部署、容器、錯誤處理、工具伺服器及 LLM 評估／成本的條件式參考。`coding-standards`、`python-patterns`、`python-testing`、`search-first`、`git-workflow`、`security-checklist` 和 `selective-delegation` 分別處理具體工作。
 
 其他技能涵蓋研究、履歷、個人寫作、旅遊、Instagram 匯出分析、Obsidian、媒體筆記、文章收錄及瀏覽器操作。完整入口以 manifest 為準，不另維護會過期的描述表。
 
 ## 更新與新增
+
+| 要做的事 | 做法 |
+| --- | --- |
+| 新增 | 資料夾放進 `skills/<name>/`（私人的放 `.local/skills/`），登記到 manifest |
+| 修改 | 直接改這裡的檔案，兩邊同時生效；已開啟的對話可能還是舊內容，在新對話驗證 |
+| 停用 | manifest 該項加 `"enabled": false`。資料夾保留，兩邊的連結移除；改回 `true` 即恢復 |
+| 刪除 | 刪掉資料夾和 manifest 項目；不想讓舊名稱再被裝回來，就加進 `retired` |
+| 改名 | 改資料夾、`SKILL.md` 的 `name` 和 manifest，舊名稱加進 `retired` 並指向新名稱 |
+
+除了修改，其他做完都執行 `./install.sh`，再用 `./install.sh --check` 確認沒有漂移。
 
 1. 先檢查 manifest 的既有入口與退役替代去向。優先修改能承接該任務的 skill；只為獨立能力新增入口。
 2. 新 skill 放進 `skills/`，登記到 manifest。大量條件式細節放 references，避免每次都載入整本手冊。
