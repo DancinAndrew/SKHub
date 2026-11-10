@@ -130,6 +130,93 @@ class InstallerTests(unittest.TestCase):
         manage.install(self.root, self.home, "apply")
         self.assertFalse(old.is_symlink())
 
+    def add_skill(self, name, **fields):
+        (self.root / "skills" / name).mkdir()
+        (self.root / "skills" / name / "SKILL.md").write_text(f"---\nname: {name}\ndescription: Another skill.\n---\nbody\n")
+        self.data["skills"].append({"name": name, "source": f"skills/{name}", "platforms": ["codex", "claude"], **fields})
+        self.save()
+
+    def links_for(self, name):
+        return [self.home / ".agents/skills" / name, self.home / ".claude/skills" / name]
+
+    def test_single_platform_skill_rejected(self):
+        self.data["skills"][0]["platforms"] = ["codex"]
+        self.save()
+        with self.assertRaises(manage.Conflict):
+            manage.install(self.root, self.home, "apply")
+        self.assertFalse(self.home.exists())
+
+    def test_disabled_skill_unlinked_from_both_and_kept(self):
+        self.add_skill("other")
+        manage.install(self.root, self.home, "apply")
+        self.data["skills"][1]["enabled"] = False
+        self.save()
+        self.assertIn({"action": "remove-stale-link", "path": str(self.links_for("other")[0])}, manage.install(self.root, self.home, "check")["changes"])
+        manage.install(self.root, self.home, "apply")
+        self.assertFalse(any(p.is_symlink() for p in self.links_for("other")))
+        self.assertTrue((self.root / "skills/other/SKILL.md").is_file())
+        self.assertTrue(manage.install(self.root, self.home, "check")["clean"])
+        self.data["skills"][1]["enabled"] = True
+        self.save()
+        manage.install(self.root, self.home, "apply")
+        self.assertTrue(all(p.resolve() == (self.root / "skills/other").resolve() for p in self.links_for("other")))
+
+    def test_invalid_enabled_value_rejected(self):
+        self.data["skills"][0]["enabled"] = "no"
+        self.save()
+        with self.assertRaises(manage.Conflict):
+            manage.install(self.root, self.home, "apply")
+
+    def test_deleted_skill_links_removed_from_both(self):
+        self.add_skill("other")
+        manage.install(self.root, self.home, "apply")
+        (self.root / "skills/other/SKILL.md").unlink()
+        (self.root / "skills/other").rmdir()
+        del self.data["skills"][1]
+        self.save()
+        manage.install(self.root, self.home, "apply")
+        self.assertFalse(any(p.is_symlink() for p in self.links_for("other")))
+        self.assertTrue(all(p.is_symlink() for p in self.links_for("example")))
+
+    def test_renamed_skill_moves_in_both_tools(self):
+        self.add_skill("old-name")
+        manage.install(self.root, self.home, "apply")
+        (self.root / "skills/old-name").rename(self.root / "skills/new-name")
+        (self.root / "skills/new-name/SKILL.md").write_text("---\nname: new-name\ndescription: Renamed.\n---\nbody\n")
+        self.data["skills"][1] = {"name": "new-name", "source": "skills/new-name", "platforms": ["codex", "claude"]}
+        self.data["retired"]["old-name"] = "new-name"
+        self.save()
+        manage.install(self.root, self.home, "apply")
+        self.assertFalse(any(p.is_symlink() for p in self.links_for("old-name")))
+        self.assertTrue(all(p.resolve() == (self.root / "skills/new-name").resolve() for p in self.links_for("new-name")))
+
+    def test_unmanaged_entries_reported_but_untouched(self):
+        manual = self.home / ".claude/skills/manual-skill"
+        manual.mkdir(parents=True)
+        (self.home / ".claude/skills/synced").mkdir()
+        (self.home / ".codex/skills/.system").mkdir(parents=True)
+        elsewhere = self.home / ".agents/skills/elsewhere"
+        elsewhere.parent.mkdir(parents=True)
+        elsewhere.symlink_to(Path(self.temp.name) / "gone")
+        result = manage.install(self.root, self.home, "apply")
+        self.assertEqual(sorted(result["notices"]), [f"Broken link outside SKHub: {elsewhere}", f"Unmanaged skill outside SKHub: {manual}"])
+        self.assertTrue(manual.is_dir())
+        self.assertTrue(elsewhere.is_symlink())
+
+    def test_stale_codex_agent_link_removed(self):
+        agents = self.root / "platforms/codex/agents"
+        agents.mkdir(parents=True)
+        (agents / "reviewer.toml").write_text("name = 'reviewer'\n")
+        manage.install(self.root, self.home, "apply")
+        (agents / "reviewer.toml").unlink()
+        manage.install(self.root, self.home, "apply")
+        self.assertFalse((self.home / ".codex/agents/reviewer.toml").is_symlink())
+
+    def test_profile_names_current_checkout(self):
+        (self.root / "profiles/codex.md").write_text("Skills live in {{SKHUB}}\n")
+        manage.install(self.root, self.home, "apply")
+        self.assertIn(f"Skills live in {self.root}", (self.home / ".codex/AGENTS.md").read_text())
+
 
 if __name__ == "__main__":
     unittest.main()

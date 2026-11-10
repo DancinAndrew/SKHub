@@ -1,0 +1,4 @@
+interface:
+  display_name: "Security Checklist"
+  short_description: "Security checklist for sensitive code"
+  default_prompt: "Use $security-checklist to check this change for security risks."

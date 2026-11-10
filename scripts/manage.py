@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Install the reviewed manifest; never copy skill bodies or overwrite user files."""
+"""Install the reviewed manifest; never copy skill bodies or overwrite user files.
+
+Both tools get the same skills. Links that point into SKHub but are no longer in the plan
+(deleted, disabled or renamed skills) are removed; nothing else in the skill folders is touched.
+"""
 from __future__ import annotations
 import argparse
 import json
@@ -10,6 +14,10 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 PLATFORMS = {"codex": ".agents/skills", "claude": ".claude/skills"}
+# Every folder a tool reads personal skills from, including Codex's legacy one.
+SKILL_DIRS = [".codex/skills", ".agents/skills", ".claude/skills"]
+# Entries the platforms keep beside personal skills; SKHub never reports or touches them.
+PLATFORM_MANAGED = {".claude/skills": {"synced"}}
 
 
 class Conflict(ValueError):
@@ -53,8 +61,10 @@ def read_manifest(root: Path) -> dict:
         seen.add(name)
         if name in data["retired"]:
             raise Conflict(f"Retired skill cannot be installed: {name}")
-        if not item["platforms"] or not set(item["platforms"]) <= PLATFORMS.keys():
-            raise Conflict(f"Invalid platforms: {name}")
+        if sorted(item["platforms"]) != sorted(PLATFORMS):
+            raise Conflict(f"Skill must install to both Codex and Claude: {name}")
+        if not isinstance(item.get("enabled", True), bool):
+            raise Conflict(f"enabled must be true or false: {name}")
         if "source" in item:
             source = root / item["source"]
             if not inside(source, root) or Path(item["source"]).is_absolute():
@@ -71,8 +81,10 @@ def read_manifest(root: Path) -> dict:
 
 def build_plan(root: Path, home: Path):
     data = read_manifest(root)
-    links, generated, notices, removals = {}, {}, [], []
+    links, generated, notices, removals = {}, {}, [], {}
     for item in data["skills"] + data.get("local_skills", []):
+        if not item.get("enabled", True):
+            continue
         source = root / item["source"]
         entry = source / "SKILL.md"
         if not entry.is_file():
@@ -91,6 +103,8 @@ def build_plan(root: Path, home: Path):
         for platform in item["platforms"]:
             links[home / PLATFORMS[platform] / item["name"]] = source
     for item in data.get("external_skills", []):
+        if not item.get("enabled", True):
+            continue
         paths = [home / PLATFORMS[p] / item["name"] for p in item["platforms"]]
         sources = {p.resolve() for p in paths if p.is_symlink() and (p / "SKILL.md").is_file()}
         if len(sources) > 1:
@@ -105,6 +119,7 @@ def build_plan(root: Path, home: Path):
     for platform, destination in [("codex", ".codex/AGENTS.md"), ("claude", ".claude/CLAUDE.md")]:
         supplement = root / "profiles" / (platform + ".md")
         body = common + ("\n\n" + supplement.read_text().strip() if supplement.exists() else "") + "\n"
+        body = body.replace("{{SKHUB}}", str(root))
         source = root / ".local/generated" / (platform + "-instructions.md")
         generated[source] = body
         links[home / destination] = source
@@ -116,7 +131,7 @@ def build_plan(root: Path, home: Path):
             if not (path.exists() or path.is_symlink()):
                 continue
             if path.is_symlink() and (inside(path, root) or moved_checkout_link(path, root, root / "skills" / name)):
-                removals.append(path)
+                removals[path] = "remove-retired-link"
             else:
                 raise Conflict(f"Retired unmanaged install remains; review migration ownership: {path}")
     for path in generated:
@@ -133,6 +148,18 @@ def build_plan(root: Path, home: Path):
         temp = path.with_name(path.name + ".skhub-link-tmp")
         if temp.exists() or temp.is_symlink():
             raise Conflict(f"Temporary link path already exists: {temp}")
+    for rel in SKILL_DIRS + [".codex/agents"]:
+        base = home / rel
+        if not base.is_dir() or not inside(base, home):
+            continue
+        for path in sorted(base.iterdir()):
+            if path in links or path in removals:
+                continue
+            if path.is_symlink() and inside(path, root):
+                removals[path] = "remove-stale-link"
+            elif rel in SKILL_DIRS and not path.name.startswith(".") and path.name not in PLATFORM_MANAGED.get(rel, ()):
+                kind = "Broken link" if path.is_symlink() and not path.exists() else "Unmanaged skill"
+                notices.append(f"{kind} outside SKHub: {path}")
     return links, generated, removals, notices
 
 
@@ -145,7 +172,7 @@ def install(root: Path, home: Path, mode: str) -> dict:
     for path, source in links.items():
         if not path.is_symlink() or path.resolve() != source.resolve():
             changes.append({"action": "link", "path": str(path), "source": str(source)})
-    changes += [{"action": "remove-retired-link", "path": str(p)} for p in removals]
+    changes += [{"action": action, "path": str(p)} for p, action in removals.items()]
     if mode == "apply":
         for path, body in generated.items():
             if path.is_file() and path.read_text() == body:

@@ -8,3 +8,9 @@
 - 若委派的協調成本高於直接完成的成本，主代理直接處理，不為了使用 subagent 而使用。
 - 主代理仍負責提供清楚的任務邊界、檢查產出、執行必要驗證，並對最終結果負責。
 - 若 `gpt-5.3-codex-spark` 不可用，不讓任務失敗；改由主代理執行或選用當下可用、適合簡單工作的快速模型。
+
+## 個人 skill
+
+- 個人 skill 只有一個來源：`{{SKHUB}}`。新增、修改、停用、刪除都在那裡做，再執行 `./install.sh`；做法見該處 README。
+- 不要直接在 `~/.agents/skills/` 或 `~/.codex/skills/` 建立、複製或安裝 skill。skill-creator、skill-installer 的產出一樣放進 SKHub。
+- Codex 和 Claude Code 裝同一套 skill，不做只給其中一邊的版本。
