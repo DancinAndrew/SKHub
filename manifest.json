@@ -50,6 +50,14 @@
       ]
     },
     {
+      "name": "explainer-video",
+      "source": "skills/explainer-video",
+      "platforms": [
+        "codex",
+        "claude"
+      ]
+    },
+    {
       "name": "git-workflow",
       "source": "skills/git-workflow",
       "platforms": [
