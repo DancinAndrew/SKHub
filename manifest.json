@@ -202,6 +202,14 @@
         "codex",
         "claude"
       ]
+    },
+    {
+      "name": "grad-application-writer",
+      "source": ".local/skills/grad-application-writer",
+      "platforms": [
+        "codex",
+        "claude"
+      ]
     }
   ],
   "external_skills": [
