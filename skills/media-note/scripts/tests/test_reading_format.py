@@ -137,6 +137,38 @@ def test_code_is_not_read_as_wikilinks_or_acronyms(tmp_path):
     assert not any('SIMCLR' in w or 'ABCD' in w for w in result['warnings'])
 
 
+def test_outline_rejects_skipped_heading_level_but_not_code_comments():
+    errors, _ = checknote._outline(['---', 'a: 1', '---', '# T', '## 主題', '#### 細節'])
+    assert any('H2 to H4' in e for e in errors)
+    errors, _ = checknote._outline(['# T', '## 主題', '```python', '# 註解', '#### 不是標題', '```', '> ```', '> #### 也不是', '> ```'])
+    assert not errors
+
+
+def test_outline_asks_to_group_flat_question_sections():
+    flat = ['# T'] + [l for i in range(6) for l in (f'## 問題 {i}？', f'*回聽 00:0{i}–00:1{i}*')] + ['## 自我檢查']
+    assert any('flat H2s' in w for w in checknote._outline(flat)[1])
+    five = ['# T'] + [l for i in range(5) for l in (f'## 問題 {i}？', '> [!tip] 這節記住')] + ['## 自我檢查', '## 校正']
+    assert not checknote._outline(five)[1]
+    stray = five[:3] + ['### 並排比較'] + five[3:11] + ['## 問題 5？', '> [!tip] 這節記住']
+    assert any('flat H2s' in w for w in checknote._outline(stray)[1])     # one sub-part H3 does not hide flatness
+    grouped = ['# T', '## 主題 A', '導言', '### 問題 1？', '### 問題 2？', '## 主題 B：只有一題？', '*回聽 00:01–00:02*']
+    assert checknote._outline(grouped) == ([], [])
+
+
+def test_outline_flags_topic_with_single_question():
+    _, warnings = checknote._outline(['# T', '## 主題', '導言', '### 唯一問題？', '#### 參數', '## 下一個主題'])
+    assert any('single H3' in w for w in warnings)
+
+
+def test_outline_check_starts_at_skill_3_4(tmp_path):
+    note = make_note(tmp_path)
+    skipped = ARTICLE.replace('先講取得現金', '#### 跳級的小標\n\n先講取得現金')
+    note.write_text(skipped)
+    assert not any('heading jumps' in e for e in checknote.check(note)['errors'])
+    note.write_text(skipped.replace('skill_version: 3.0.0', 'skill_version: 3.4.0'))
+    assert any('heading jumps' in e for e in checknote.check(note)['errors'])
+
+
 def test_pdf_page_link_resolves_to_the_pdf(tmp_path):
     note = make_note(tmp_path)
     (note.parent / 'Slides.pdf').write_bytes(b'%PDF')

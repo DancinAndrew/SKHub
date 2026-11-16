@@ -7,12 +7,12 @@ description: >-
   user shares such a link or files and asks to 做筆記、轉成筆記、整理成筆記、課程筆記、逐字稿轉筆記, make notes,
   or transcribe for notes. Replaces obsidian-course-note and spotify-podcast-course-note.
 metadata:
-  version: "3.3.0"
+  version: "3.4.0"
 ---
 
 # media-note
 
-版本 3.3.0：影音與課程筆記都使用完整白話推理的文章格式（reading-v3），版面依 note-format 的「版面與標記」（術語、程式碼、可點的講義頁連結、只截有額外資訊的投影片）；舊版時間軸只用來維護既有筆記。3.3 起筆記最前面是展開的「一分鐘看完」，總覽圖改用 `overview` 產生的 SVG（不用 Mermaid），下載的影片與音訊用完即刪。
+版本 3.4.0：影音與課程筆記都使用完整白話推理的文章格式（reading-v3），版面依 note-format 的「版面與標記」（術語、程式碼、可點的講義頁連結、只截有額外資訊的投影片）；舊版時間軸只用來維護既有筆記。3.3 起筆記最前面是展開的「一分鐘看完」，總覽圖改用 `overview` 產生的 SVG（不用 Mermaid），下載的影片與音訊用完即刪。3.4 起正文分層：H2 是主題、H3 是回答問題的小節、H4 是小節裡的子主題，問題小節有 6 個以上就要分組，不再全部平鋪成 H2。
 
 影音來源 → 逐字稿（上傳字幕或本機 Whisper）→ 需要時截影片圖表或嵌投影片頁 → 繁中 Obsidian 筆記。
 下載、轉錄、抽圖、PDF、對頁、路徑、驗收全部走同一支 driver，Codex 與 Claude Code 共用：
@@ -104,7 +104,7 @@ uv run ~/.agents/skills/media-note/scripts/medianote.py align --work "<transcrip
    uv run ~/.agents/skills/media-note/scripts/medianote.py paths --vault Engineering --title "機器學習 Week2：Introduction to AI & ML"
    ```
 
-3. 按 note-format 的語意章節寫完整閱讀文章，保留主要說話順序與必要推理；最前面是展開的 `> [!abstract] 一分鐘看完`（正文寫完後再寫，只摘要正文已有內容），開頭順序、列點、粗體、術語格式、螢光、callout 顏色、「這節記住」、公式、程式碼、講義頁連結與回聽位置都照 note-format 的「版面與標記」。課程有 notebook 時先讀它，程式碼以講義與 notebook 原文為準。全篇來源 coverage 留工作區。課程錄音同樣用這個格式；course-format 只用來維護既有的舊版時間軸筆記，不批次改無生成證據的課程。
+3. 按 note-format 的語意章節寫完整閱讀文章，保留主要說話順序與必要推理；標題依 note-format「標題層級」分成 H2 主題／H3 問題小節／H4 子主題，先列出大綱確認分組再寫內容；最前面是展開的 `> [!abstract] 一分鐘看完`（正文寫完後再寫，只摘要正文已有內容），開頭順序、列點、粗體、術語格式、螢光、callout 顏色、「這節記住」、公式、程式碼、講義頁連結與回聽位置都照 note-format 的「版面與標記」。課程有 notebook 時先讀它，程式碼以講義與 notebook 原文為準。全篇來源 coverage 留工作區。課程錄音同樣用這個格式；course-format 只用來維護既有的舊版時間軸筆記，不批次改無生成證據的課程。
 4. 圖片：
    - A：挑能支撐各段解釋的原圖候選（總覽圖不能取代原圖），依筆記順序匯出，貼上輸出的 `embed`：
 
@@ -172,6 +172,9 @@ vault 一般寫入規則看 `vaults` 與 AGENTS：預設只新增，Business&Fin
 | `check`：`gap after previous section` | 補上缺的時間段（業配也要一行） |
 | `check` warnings：`check first-use explanations for: …` | 在該縮寫第一次出現的句子就地加括號說明 |
 | `check`：`overview must be an image … not Mermaid`／`missing overview image` | 用 `overview` 產生 SVG 取代 Mermaid，貼在一分鐘看完與第一個 H2 之間 |
+| `check`：`heading jumps from H2 to H4` | 補上中間的 H3，或把 H4 升成 H3（3.4 起） |
+| `check` warnings：`question sections are flat H2s` | 依講述順序把同主題的問題小節收進主題 H2，原本的 H2 降成 H3（3.4 起） |
+| `check` warnings：`H2 has a single H3` | 把唯一的問題併進 H2，例如 `## SVM：為什麼選邊界最寬的分隔線？` |
 | `check`：`missing > [!abstract] 一分鐘看完` | 在 H1 下一行加展開的一分鐘看完（3.3 起必備；舊版筆記不受影響） |
 | `export-frames`：`Video … is gone (removed by cleanup)` | 重跑 `frames <URL>` 重新下載，再用同樣的候選編號匯出 |
 | `overview` 沒有 `preview_png` | 沒有 Quick Look（非 macOS 或沙箱）；直接在 Obsidian 打開 SVG 檢查並據實記錄 |

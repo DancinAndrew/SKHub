@@ -33,6 +33,8 @@ DEGRADED_HEADING = re.compile(r"^#{3,4} (?:講述順序|缺失段落補充)", re
 LIST_MARKER = re.compile(r"^[-*+] |^\d+[.)] ")
 ONE_MINUTE = re.compile(r"^> \[!abstract\]([+-]?)\s*一分鐘看完")
 ONE_MINUTE_CHARS = (220, 650)       # roughly one minute of Traditional Chinese reading
+HEADING = re.compile(r"^(#{1,6}) \S")
+FLAT_SECTIONS = 6                   # 3.4+: this many question sections at one level should be grouped under topic H2s
 IMAGE_LINE = re.compile(r"!\[\[[^\]]+\.(?:svg|png|jpe?g|webp)(?:[#|][^\]]*)?\]\]|!\[[^\]]*\]\([^)]+\.(?:svg|png|jpe?g|webp)\)", re.I)
 
 
@@ -196,6 +198,46 @@ def _opening(lines: list[str]) -> tuple[list[str], list[str]]:
     return errors, warnings
 
 
+def _outline(lines: list[str]) -> tuple[list[str], list[str]]:
+    """skill 3.4+: body headings nest H2 topic → H3 question → H4 part, without skipping a level.
+
+    Each question section ends with a 這節記住 tip (or, without tips, carries a 回聽 line). An H2 holding exactly one
+    of them is a flat question section; six or more of those means the questions were never grouped into topics.
+    """
+    errors, warnings = [], []
+    headings, fenced, body_start = [], False, 0
+    if lines[:1] == ["---"]:
+        body_start = next((i + 1 for i, l in enumerate(lines[1:], 1) if l.strip() == "---"), 0)
+    for number, line in enumerate(lines[body_start:], body_start):
+        if re.sub(r"^(?:>\s*)+", "", line).lstrip().startswith("```"):
+            fenced = not fenced
+            continue
+        match = None if fenced else HEADING.match(line)
+        if match:
+            headings.append((number, len(match.group(1))))
+    previous = 1
+    for number, level in headings:
+        if level > previous + 1:
+            errors.append(f"line {number + 1}: heading jumps from H{previous} to H{level}; nest H2 → H3 → H4")
+        previous = level
+    if any("[!tip] 這節記住" in l for l in lines):
+        marks = lambda span: sum("[!tip] 這節記住" in l for l in span)
+    else:
+        marks = lambda span: sum(bool(READBACK_RANGE.search(l)) for l in span)
+    flat_questions = 0
+    for index, (number, level) in enumerate(headings):
+        if level != 2:
+            continue
+        rest = headings[index + 1:]
+        end = next((n for n, lv in rest if lv <= 2), len(lines))
+        if sum(n < end and lv == 3 for n, lv in rest) == 1:
+            warnings.append(f"line {number + 1}: H2 has a single H3; merge them, or make it a question under a topic H2")
+        flat_questions += marks(lines[number + 1:end]) == 1
+    if flat_questions >= FLAT_SECTIONS:
+        warnings.append(f"{flat_questions} question sections are flat H2s; group them under topic H2s with H3 questions")
+    return errors, warnings
+
+
 def _article_ranges(lines: list[str], duration: float | None, degraded: bool) -> tuple[list[str], list[str], int]:
     errors, warnings, count = [], [], 0
     for number, line in enumerate(lines, 1):
@@ -320,6 +362,10 @@ def check(note: Path, coverage: Path | None = None) -> dict[str, Any]:
             oe, ow = _opening(lines)
             errors += oe
             warnings += ow
+        if _version_at_least(fields.get("skill_version"), (3, 4)):
+            he, hw = _outline(lines)
+            errors += he
+            warnings += hw
     else:
         positions = [next((i for i, l in enumerate(lines) if l.strip() == h), -1) for h in REQUIRED_HEADINGS]
         errors += [f"missing heading `{h}`" for h, pos in zip(REQUIRED_HEADINGS, positions) if pos == -1]
