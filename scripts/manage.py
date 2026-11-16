@@ -116,8 +116,9 @@ def build_plan(root: Path, home: Path):
         else:
             notices.append(f"External owner must install {item['name']}: {item['owner']}")
     common = (root / "profiles/common.md").read_text().rstrip()
-    for platform, destination in [("codex", ".codex/AGENTS.md"), ("claude", ".claude/CLAUDE.md")]:
-        supplement = root / "profiles" / (platform + ".md")
+    # profiles/claude.md would be read as a CLAUDE.md on case-insensitive file systems.
+    for platform, destination, name in [("codex", ".codex/AGENTS.md", "codex.md"), ("claude", ".claude/CLAUDE.md", "claude-code.md")]:
+        supplement = root / "profiles" / name
         body = common + ("\n\n" + supplement.read_text().strip() if supplement.exists() else "") + "\n"
         body = body.replace("{{SKHUB}}", str(root))
         source = root / ".local/generated" / (platform + "-instructions.md")

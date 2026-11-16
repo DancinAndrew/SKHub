@@ -212,6 +212,14 @@ class InstallerTests(unittest.TestCase):
         manage.install(self.root, self.home, "apply")
         self.assertFalse((self.home / ".codex/agents/reviewer.toml").is_symlink())
 
+    def test_claude_supplement_is_not_named_like_an_instruction_file(self):
+        (self.root / "profiles/claude-code.md").write_text("Claude supplement\n")
+        manage.install(self.root, self.home, "apply")
+        self.assertIn("Claude supplement", (self.home / ".claude/CLAUDE.md").read_text())
+        self.assertNotIn("Claude supplement", (self.home / ".codex/AGENTS.md").read_text())
+        names = {p.name.lower() for p in (Path(__file__).parents[1] / "profiles").iterdir()}
+        self.assertFalse(names & {"claude.md", "claude.local.md", "agents.md"})
+
     def test_profile_names_current_checkout(self):
         (self.root / "profiles/codex.md").write_text("Skills live in {{SKHUB}}\n")
         manage.install(self.root, self.home, "apply")

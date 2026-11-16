@@ -26,7 +26,7 @@ Codex 與 Claude Code 的唯一個人技能及協作設定來源。agentkit 的�
 | 安裝清單、退役名稱與替代去向 | `manifest.json` |
 | 共用個人協作準則 | `profiles/common.md` |
 | Codex 專屬補充 | `profiles/codex.md` |
-| Claude Code 專屬補充 | `profiles/claude.md` |
+| Claude Code 專屬補充 | `profiles/claude-code.md`（不能叫 `claude.md`：macOS 不分大小寫，Claude Code 會把它當成這個資料夾的 CLAUDE.md） |
 | Codex 既有代理設定 | `platforms/codex/agents/` |
 | 個人語氣校準與未公開套件 | `.local/skills/`（不提交） |
 | vault 路徑與研究入口 | `.local/config/`（不提交） |
