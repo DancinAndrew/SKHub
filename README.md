@@ -40,7 +40,7 @@ Codex 與 Claude Code 的唯一個人技能及協作設定來源。agentkit 的�
 
 `backend-development` 吸收 API、FastAPI、資料庫遷移、PostgreSQL、部署、容器、錯誤處理、工具伺服器及 LLM 評估／成本的條件式參考。`coding-standards`、`python-patterns`、`python-testing`、`search-first`、`git-workflow`、`security-checklist` 和 `selective-delegation` 分別處理具體工作。
 
-其他技能涵蓋研究、履歷、個人寫作、旅遊、Instagram 匯出分析、Obsidian、媒體筆記、文章收錄及瀏覽器操作。完整入口以 manifest 為準，不另維護會過期的描述表。
+其他技能涵蓋研究、履歷、個人寫作、旅遊、Obsidian、媒體筆記、文章收錄及瀏覽器操作。完整入口以 manifest 為準，不另維護會過期的描述表。
 
 ## 更新與新增
 

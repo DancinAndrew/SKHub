@@ -66,14 +66,6 @@
       ]
     },
     {
-      "name": "instagram-dm-relationship-analysis",
-      "source": "skills/instagram-dm-relationship-analysis",
-      "platforms": [
-        "codex",
-        "claude"
-      ]
-    },
-    {
       "name": "media-note",
       "source": "skills/media-note",
       "platforms": [
@@ -111,7 +103,8 @@
       "platforms": [
         "codex",
         "claude"
-      ]
+      ],
+      "enabled": false
     },
     {
       "name": "python-patterns",
@@ -242,6 +235,7 @@
     "finding-duplicate-functions": "coding-standards",
     "grill-me": "development-profile",
     "hatch-pet": "Work Pets plugin",
+    "instagram-dm-relationship-analysis": "2026-11-16 使用者決定刪除：已不再使用；內容仍在 Git 歷史中",
     "iterative-retrieval": "Retired: unused or redundant generic guidance; no automatic reinstall",
     "json-canvas": "Retired: unused or redundant generic guidance; no automatic reinstall",
     "mcp-server-patterns": "backend-development",
