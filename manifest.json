@@ -203,6 +203,14 @@
         "codex",
         "claude"
       ]
+    },
+    {
+      "name": "grad-application-translator",
+      "source": ".local/skills/grad-application-translator",
+      "platforms": [
+        "codex",
+        "claude"
+      ]
     }
   ],
   "external_skills": [
