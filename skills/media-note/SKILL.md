@@ -3,16 +3,16 @@ name: media-note
 description: >-
   Turn a YouTube video, a podcast episode (Spotify, Apple Podcasts, SoundOn, RSS, audio URL) or lecture
   recordings with optional slide PDFs into a Traditional Chinese Obsidian study note: fetch uploaded subtitles or
-  transcribe locally with Whisper, capture chart/animation frames, and embed the matching slide pages. Use when the
+  transcribe by letting Gemini listen through the agy CLI (local Whisper as fallback), capture chart/animation frames, and embed the matching slide pages. Use when the
   user shares such a link or files and asks to 做筆記、轉成筆記、整理成筆記、課程筆記、逐字稿轉筆記, make notes,
   or transcribe for notes. Replaces obsidian-course-note and spotify-podcast-course-note.
 metadata:
-  version: "3.4.0"
+  version: "3.5.0"
 ---
 
 # media-note
 
-版本 3.4.0：影音與課程筆記都使用完整白話推理的文章格式（reading-v3），版面依 note-format 的「版面與標記」（術語、程式碼、可點的講義頁連結、只截有額外資訊的投影片）；舊版時間軸只用來維護既有筆記。3.3 起筆記最前面是展開的「一分鐘看完」，總覽圖改用 `overview` 產生的 SVG（不用 Mermaid），下載的影片與音訊用完即刪。3.4 起正文分層：H2 是主題、H3 是回答問題的小節、H4 是小節裡的子主題，問題小節有 6 個以上就要分組，不再全部平鋪成 H2。
+版本 3.5.0：沒有可用字幕時，轉錄先交給 agy（Antigravity CLI，讓 Gemini 直接聽音訊），agy 不在或失敗才退回本機 Whisper。影音與課程筆記都使用完整白話推理的文章格式（reading-v3），版面依 note-format 的「版面與標記」（術語、程式碼、可點的講義頁連結、只截有額外資訊的投影片）；舊版時間軸只用來維護既有筆記。3.3 起筆記最前面是展開的「一分鐘看完」，總覽圖改用 `overview` 產生的 SVG（不用 Mermaid），下載的影片與音訊用完即刪。3.4 起正文分層：H2 是主題、H3 是回答問題的小節、H4 是小節裡的子主題，問題小節有 6 個以上就要分組，不再全部平鋪成 H2。
 
 影音來源 → 逐字稿（上傳字幕或本機 Whisper）→ 需要時截影片圖表或嵌投影片頁 → 繁中 Obsidian 筆記。
 下載、轉錄、抽圖、PDF、對頁、路徑、驗收全部走同一支 driver，Codex 與 Claude Code 共用：
@@ -47,7 +47,7 @@ uv run ~/.agents/skills/media-note/scripts/medianote.py vaults
 uv run ~/.agents/skills/media-note/scripts/medianote.py probe "https://www.youtube.com/watch?v=GkUnfbPyXVA"
 ```
 
-`transcript_plan` 是 `youtube-subs:<語言>` 代表有同語言的上傳字幕；`asr` 代表要本機轉錄，`asr_estimate` 是預估時間。
+`transcript_plan` 是 `youtube-subs:<語言>` 代表有同語言的上傳字幕；`asr` 代表要轉錄（先 agy、後 Whisper），`asr_estimate` 是 Whisper 的預估時間，agy 實際會慢得多（見下方耗時）。
 
 ## 2. 取得素材
 
@@ -58,7 +58,7 @@ uv run ~/.agents/skills/media-note/scripts/medianote.py transcript "https://www.
 uv run ~/.agents/skills/media-note/scripts/medianote.py transcript "https://www.youtube.com/watch?v=YC7HD_-k4TI" --force-asr
 ```
 
-有同語言的上傳字幕就用字幕，否則下載音訊跑 Whisper；YouTube 自動字幕一律不用。轉錄成功後，driver 自動刪掉它下載的音訊（輸出的 `media_removed`；要保留加 `--keep-media`），使用者自己的本機錄音不會被動到。`--force-asr` 在字幕品質很差時使用。`transcript.md` 每次執行都會覆寫：用 `--force-asr` 測試後要改回字幕版，就不帶旗標再跑一次。
+有同語言的上傳字幕就用字幕，否則下載音訊轉錄：先用 agy（Gemini 直接聽，`gemini-4-carbon-high`），agy 不在 PATH、逾時、出錯或逐字稿看起來被截斷時，自動退回本機 Whisper；輸出的 `method` 寫實際用的後端（`asr:agy:…` 或 `asr:<whisper 模型>`）。`--asr-backend whisper` 跳過 agy、`--asr-backend agy` 不允許退回。YouTube 自動字幕一律不用。轉錄成功後，driver 自動刪掉它下載的音訊（輸出的 `media_removed`；要保留加 `--keep-media`），使用者自己的本機錄音不會被動到。`--force-asr` 在字幕品質很差時使用。`transcript.md` 每次執行都會覆寫：用 `--force-asr` 測試後要改回字幕版，就不帶旗標再跑一次。
 
 使用者說有圖表時抽候選畫面（下載 720p 純影像）：
 
@@ -93,7 +93,7 @@ uv run ~/.agents/skills/media-note/scripts/medianote.py align --work "<transcrip
 
 `--work` 用 `transcript` 輸出的 `work_dir`。`align` 產生 `align/alignment.md`：每分鐘對到哪一頁（D1＝第一份 PDF）與分數。它只是候選，**一定要**對照 `pdf` 輸出的縮圖 sheet 和逐字稿確認；分數 < 0.08 的段落靠縮圖判斷，整段都沒有對應頁時，多半是講義沒給齊，要在筆記註明。
 
-耗時（Apple M5 實測，whisper-large-v3-turbo）：每小時音訊約 3 分鐘（98 分鐘英文課 3.8 分鐘、70 分鐘中文 podcast 3.1 分鐘），外加 YouTube 下載約 1.5 MiB/s。能背景執行就背景執行。
+耗時：agy 把音訊切成 10 分鐘一段、預設 3 段同時送，2026-11-30 實測 83 秒中文課花 4.7 分鐘（約 0.3 倍速，主要是每次呼叫的固定開銷），品質比 Whisper 好（Whisper 把「級距」聽成「急劇」、「錯四分之一」聽成「錯1分」）。長片或大量影片要背景執行，必要時調高 `MEDIANOTE_AGY_PARALLEL`。Whisper（Apple M5 實測，whisper-large-v3-turbo）：每小時音訊約 3 分鐘（98 分鐘英文課 3.8 分鐘、70 分鐘中文 podcast 3.1 分鐘），外加 YouTube 下載約 1.5 MiB/s。能背景執行就背景執行。
 
 ## 3. 寫筆記
 
@@ -146,6 +146,8 @@ vault 一般寫入規則看 `vaults` 與 AGENTS：預設只新增，Business&Fin
 ## Gotchas
 
 - **不要從來源推測語言。** 中文授課環境的 ML 課也可能整堂講英文；強制用中文轉錄會得到亂碼，還因為一直重試解碼而慢 4 倍。driver 每 30 秒偵測一次語言；只有確定時才加 `--language zh|en`。
+- **Codex 不能當轉錄後備**：Codex CLI 只接受圖片附件，2026-11-30 要它轉錄 m4a 時回答無法直接聽取音訊，所以後備順序只有 agy → Whisper。
+- **agy 在 print 模式不用 `--dangerously-skip-permissions`**：driver 只讓它讀切好的音檔、把逐字稿印到 stdout，stdin 一律關閉（否則會卡住）。
 - **Whisper 提示詞只影響第一個 30 秒窗口**（mlx-whisper 0.4.3 在關閉「參考前文」的防幻覺設定下無法延續提示），所以專有名詞常錯：「股癌／謝孟恭」→「古埃／聖夢恭」、Yann LeCun →「Yang Li Kun」。用 probe metadata 與 PDF 術語校正，沒有依據的名字不要猜；課程筆記要附一張「聽成 → 實際」對照表。
 - **字幕可能晚幾小時才上傳。** M觀點 EP336 上傳隔天就有 `zh-TW` 字幕；剛上架的影片 probe 說要 ASR 時，可以問使用者要不要等。
 - **yt-dlp 需要 JavaScript 執行環境**解 YouTube 的驗證；driver 自動帶 `--js-runtimes node`，沒有 node/deno 時格式和字幕會默默消失。yt-dlp 每次都跑 `@latest`。
@@ -155,13 +157,14 @@ vault 一般寫入規則看 `vaults` 與 AGENTS：預設只新增，Business&Fin
 - 課堂錄音常在開課後才開始錄、下課休息時暫停：ML Week2 從第一份講義 p.4 開始，最後 14 分鐘講迴歸時兩份講義都沒有對應頁。
 - 主持人講的數字和日期常和一手來源有出入（例：OpenAI 發表日 9/8 被說成 9/9；OpenAI 對「有沒有用到使用者資料」的回應比轉述保留）。差異寫進 `> [!research]-`，不要默默改掉講者說法。
 - **總覽圖不手寫 SVG 座標、不用 Mermaid**：中文換行與方塊高度估錯就會溢出，Mermaid 的字又小又擠。內容寫進 `overview.json`，版面交給 `overview`；文字太多它會警告，那代表細節該回到正文。
-- 可調的環境變數：`MEDIANOTE_CACHE`（快取位置）、`MEDIANOTE_ASR_MODEL`（轉錄模型）、`MEDIANOTE_VAULTS`（vault 設定檔）、`MEDIANOTE_YTDLP_ARGS`（額外 yt-dlp 參數）。
+- 可調的環境變數：`MEDIANOTE_CACHE`（快取位置）、`MEDIANOTE_ASR_MODEL`（Whisper 模型）、`MEDIANOTE_AGY_MODEL`（agy 模型，預設 gemini-4-carbon-high）、`MEDIANOTE_AGY_CHUNK_S`（每段秒數，預設 600）、`MEDIANOTE_AGY_PARALLEL`（同時送幾段，預設 3）、`MEDIANOTE_AGY_TIMEOUT_S`（每段逾時，預設 900）、`MEDIANOTE_VAULTS`（vault 設定檔）、`MEDIANOTE_YTDLP_ARGS`（額外 yt-dlp 參數）。
 
 ## Troubleshooting
 
 | 症狀 | 處理 |
 | --- | --- |
 | `Failed to initialize cache at ~/.cache/uv` | 在 Codex 沙箱內：用提升權限重跑 |
+| `agy ASR unavailable … falling back to whisper` | agy 失敗已自動改用 Whisper；看 stderr 的原因（逾時、截斷、未登入），要強制 agy 就加 `--asr-backend agy` 重跑 |
 | `mlx-whisper cannot reach the Apple GPU (Metal)` | 轉錄必須在沙箱外執行：用提升權限重跑 |
 | `YouTube asked to sign in to confirm you're not a bot` | 稍後重試；使用者明確同意後才設 `MEDIANOTE_YTDLP_ARGS='--cookies-from-browser chrome'`（會讀瀏覽器 cookie） |
 | `WARNING: no node/deno/bun on PATH` | 先用已安裝的 node／deno；缺少就回報，安裝另依使用者授權 |

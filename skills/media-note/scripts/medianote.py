@@ -24,9 +24,11 @@ from medianote_lib.common import MediaNoteError, emit
 
 
 def _add_asr_options(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("--force-asr", action="store_true", help="ignore uploaded subtitles and transcribe locally")
+    parser.add_argument("--force-asr", action="store_true", help="ignore uploaded subtitles and transcribe (agy, then local whisper)")
     parser.add_argument("--language", choices=["zh", "en", "ja"], help="skip per-window language detection")
     parser.add_argument("--model", default=asr.DEFAULT_MODEL)
+    parser.add_argument("--asr-backend", choices=["auto", "agy", "whisper"], default="auto",
+                        help="auto: agy (Gemini listens to the audio) first, local whisper as fallback")
     parser.add_argument("--title", help="override title used in prompts and output")
     parser.add_argument("--terms", help="comma-separated names/jargon to prime recognition")
     parser.add_argument("--terms-from", nargs="+", metavar="PDF", help="pull key terms from slide PDFs")

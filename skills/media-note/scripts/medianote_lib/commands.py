@@ -7,7 +7,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-from . import align, asr, checknote, cleanup, frames, overview, pdfpages, podcast, subs, textclean, transcript, vaults, youtube
+from . import agy_asr, align, asr, checknote, cleanup, frames, overview, pdfpages, podcast, subs, textclean, transcript, vaults, youtube
 from .common import (MediaNoteError, Segment, file_fingerprint, fmt_ts, log, probe_duration, read_json, short_hash,
                      work_dir, write_json, write_text)
 
@@ -66,22 +66,37 @@ def _terms(args: argparse.Namespace) -> list[str]:
     return list(dict.fromkeys(terms))
 
 
+def _transcribe_one(path: Path, work: Path, args: argparse.Namespace, title: str, terms: list[str]) -> dict[str, Any]:
+    """agy (Gemini listens to the audio) first; local mlx-whisper when agy is missing or fails."""
+    backend = getattr(args, "asr_backend", "auto")
+    if backend in ("auto", "agy"):
+        try:
+            return agy_asr.transcribe_file(path, work, title=title, terms=terms, max_seconds=args.max_seconds)
+        except MediaNoteError as exc:
+            if backend == "agy":
+                raise
+            log(f"agy ASR unavailable for {path.name} ({exc}); falling back to whisper")
+    result = asr.transcribe_file(path, work, model_name=args.model, language=args.language, title=title,
+                                 terms=terms, max_seconds=args.max_seconds)
+    return {**result, "model": result.get("model", args.model)}
+
+
 def _run_asr(files: list[Path], work: Path, args: argparse.Namespace, title: str,
              context_terms: tuple[str | None, ...] = ()) -> tuple[list[Segment], dict[str, Any]]:
     segments: list[Segment] = []
-    parts, stats_total = [], {}
+    parts, stats_total, backends = [], {}, []
     offset = 0.0
     terms = list(dict.fromkeys([t for t in context_terms if t] + _terms(args)))
     for path in files:
-        result = asr.transcribe_file(path, work, model_name=args.model, language=args.language, title=title,
-                                     terms=terms, max_seconds=args.max_seconds)
+        result = _transcribe_one(path, work, args, title, terms)
+        backends.append(result["model"])
         cleaned, stats = textclean.clean_asr_segments(result["segments"])
         segments += [seg.shifted(offset) for seg in cleaned]
         parts.append({"file": str(path), "offset": round(offset, 2), "duration": round(result["duration"], 2),
                       "language_runs": result["language_runs"], "elapsed_s": result["elapsed_s"]})
         stats_total = {k: stats_total.get(k, 0) + v for k, v in stats.items()}
         offset += result["duration"]
-    return segments, {"parts": parts, "asr_stats": stats_total, "method": f"asr:{args.model}", "duration": round(offset, 2),
+    return segments, {"parts": parts, "asr_stats": stats_total, "method": "asr:" + "+".join(dict.fromkeys(backends)), "duration": round(offset, 2),
                       "prompt_terms": terms}
 
 
