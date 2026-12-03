@@ -34,6 +34,14 @@
       ]
     },
     {
+      "name": "cross-platform-deep-research",
+      "source": "skills/cross-platform-deep-research",
+      "platforms": [
+        "codex",
+        "claude"
+      ]
+    },
+    {
       "name": "defuddle",
       "source": "skills/defuddle",
       "platforms": [
