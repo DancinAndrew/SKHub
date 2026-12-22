@@ -44,7 +44,7 @@ metadata:
 
 - 目的：圍繞已選方向，提供足量、具體、真的可比較的住宿、餐廳、體驗和路線參考。
 - 可提議進第三階段的條件：主要區域與體驗已縮小，住宿地點／風格和主要支出有可行選項，足以組合完整方案；無須每餐都定好。
-- 開始前讀：[stages.md](references/stages.md) 的「第二階段」，以及 [option-notes.md](references/option-notes.md)；比較動線或費用時加讀 [routes-and-budget.md](references/routes-and-budget.md)。
+- 開始前讀：[stages.md](references/stages.md) 的「第二階段」，以及 [option-notes.md](references/option-notes.md)；比較路線或製作預算時加讀 [routes-and-budget.md](references/routes-and-budget.md)。
 
 ### 第三階段：組合、核算與共同定案
 
