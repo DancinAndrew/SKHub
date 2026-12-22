@@ -1,0 +1,61 @@
+#!/usr/bin/env bash
+# explainer-video driver: every pipeline step runs through here, from any directory.
+#   ev <command> [args]
+# Workspace = $EXPLAINER_HOME, else the nearest folder at/above $PWD with series/bible.md,
+# else ~/Documents/Video. Code comes from this skill; data, venvs and renders from the workspace.
+set -euo pipefail
+SCRIPTS="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+
+ws="${EXPLAINER_HOME:-}"
+if [ -z "$ws" ]; then
+  d="$PWD"
+  while [ "$d" != "/" ]; do
+    if [ -f "$d/series/bible.md" ]; then ws="$d"; break; fi
+    d="$(dirname "$d")"
+  done
+fi
+if [ -z "$ws" ] && [ -f "$HOME/Documents/Video/series/bible.md" ]; then ws="$HOME/Documents/Video"; fi
+if [ -z "$ws" ]; then
+  echo "找不到工作區：請在含 series/bible.md 的資料夾執行，或設定 EXPLAINER_HOME" >&2
+  exit 2
+fi
+
+export EXPLAINER_HOME="$ws"
+export PYTHONPATH="$SCRIPTS${PYTHONPATH:+:$PYTHONPATH}"
+export PATH="/Library/TeX/texbin:$PATH"
+cd "$ws"
+py="$ws/.venv/bin/python"
+cmd="${1:-help}"
+[ $# -gt 0 ] && shift
+
+case "$cmd" in
+  init)       exec "$py" "$SCRIPTS/tools/init_episode.py" "$@" ;;
+  lint)       exec "$py" "$SCRIPTS/tools/lint_script.py" "$@" ;;
+  narrate)    exec "$py" "$SCRIPTS/tools/narrate.py" "$@" ;;
+  align)      exec "$py" "$SCRIPTS/tools/align.py" "$@" ;;
+  voice-qc)   exec "$py" "$SCRIPTS/tools/voice_qc.py" "$@" ;;
+  preview)    exec bash "$SCRIPTS/tools/preview_scene.sh" "$@" ;;
+  build)      exec "$py" "$SCRIPTS/tools/build_episode.py" "$@" ;;
+  qa)         exec "$py" "$SCRIPTS/tools/qa_report.py" "$@" ;;
+  sync)       exec "$py" "$SCRIPTS/tools/sync_check.py" "$@" ;;
+  prep-voice) exec "$py" "$SCRIPTS/tools/prep_voice.py" "$@" ;;
+  samples)    exec "$ws/.venv-tts/bin/python" "$SCRIPTS/tools/tts_samples.py" "$@" ;;
+  where)      echo "workspace: $ws"; echo "scripts:   $SCRIPTS" ;;
+  help|*)
+    cat <<'EOF'
+ev init <NNN-slug> "<論文標題>"        新增一集（episode.json、簡報、腳本範本、scenes/）；標題＝輸出資料夾名稱
+ev init <NNN-slug> --part <part>        替既有的一集加一個分集（分鏡範本、scenes/<part>.txt）
+ev lint <episode> [--beats a-b:c-d]     檢查腳本：格式、聲音念不準的字、未登錄縮寫、預估長度
+ev narrate <episode> [--beats a-b:c-d] [--redo 3-3 ...]   產生旁白（GPU，沙箱外）
+ev align <episode>                      Whisper 對齊＋停頓校正（GPU，沙箱外）
+ev voice-qc <episode> [--beats ...]     語速、音量一致性
+ev preview <scene.py> <Scene> [秒]      低畫質預覽＋縮圖總覽 preview/<集>/<Scene>_sheet.png
+ev build <episode> <part> [--only stem ...]   1080p 渲染、串接、字幕 → output/<論文名稱>/
+ev qa <episode> <part>                  各場景的延遲、超時、重疊、出界
+ev sync <output.mp4>                    成片裡字幕比語音早多少（目標中位數約 -0.20 秒）
+ev prep-voice voice/<錄音>.m4a           從錄音切出聲音複製用的參考片段
+ev samples <episode> <beat> [engine]    多種聲音的試聽樣本
+ev where                                顯示工作區與程式位置
+EOF
+    [ "$cmd" = help ] || exit 2 ;;
+esac

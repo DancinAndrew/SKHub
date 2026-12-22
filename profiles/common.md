@@ -70,3 +70,8 @@
 - 本次明確指示可調整上述預設，但不能越過平台權限與安全限制。
 
 <!-- 共用區塊結束 -->
+
+## 個人 skill
+
+- Codex、Claude Code 和 Antigravity 共用同一套個人 skill，唯一來源是 `{{SKHUB}}`。新增、修改、停用或刪除都在那裡做，再執行 `./install.sh`，做法見該處 README。
+- 不直接在工具的技能目錄建立、複製或安裝個人 skill。skill-creator、skill-installer 的產出一樣放進 SKHub。平台內建、帳號同步和外部套件由原工具管理。

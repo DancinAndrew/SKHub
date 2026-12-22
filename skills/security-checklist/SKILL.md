@@ -1,9 +1,9 @@
 ---
-name: security-review
+name: security-checklist
 description: "Review security-sensitive code or configuration involving authentication, authorization, untrusted input, secrets, sensitive data, or external service boundaries."
 ---
 
-# Security review
+# Security checklist
 
 Scope review to the changed behavior and realistic trust boundaries. Read the relevant callers, configuration, and data flow before assigning severity. Shared testing policy is in `../development-profile/SKILL.md`.
 

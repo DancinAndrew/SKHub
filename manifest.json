@@ -6,7 +6,8 @@
       "source": "skills/backend-development",
       "platforms": [
         "codex",
-        "claude"
+        "claude",
+        "antigravity"
       ]
     },
     {
@@ -14,7 +15,8 @@
       "source": "skills/career-ops",
       "platforms": [
         "codex",
-        "claude"
+        "claude",
+        "antigravity"
       ]
     },
     {
@@ -22,7 +24,8 @@
       "source": "skills/coding-standards",
       "platforms": [
         "codex",
-        "claude"
+        "claude",
+        "antigravity"
       ]
     },
     {
@@ -30,7 +33,17 @@
       "source": "skills/company-research",
       "platforms": [
         "codex",
-        "claude"
+        "claude",
+        "antigravity"
+      ]
+    },
+    {
+      "name": "cross-platform-deep-research",
+      "source": "skills/cross-platform-deep-research",
+      "platforms": [
+        "codex",
+        "claude",
+        "antigravity"
       ]
     },
     {
@@ -38,7 +51,8 @@
       "source": "skills/defuddle",
       "platforms": [
         "codex",
-        "claude"
+        "claude",
+        "antigravity"
       ]
     },
     {
@@ -46,7 +60,17 @@
       "source": "skills/development-profile",
       "platforms": [
         "codex",
-        "claude"
+        "claude",
+        "antigravity"
+      ]
+    },
+    {
+      "name": "explainer-video",
+      "source": "skills/explainer-video",
+      "platforms": [
+        "codex",
+        "claude",
+        "antigravity"
       ]
     },
     {
@@ -54,15 +78,17 @@
       "source": "skills/git-workflow",
       "platforms": [
         "codex",
-        "claude"
+        "claude",
+        "antigravity"
       ]
     },
     {
-      "name": "instagram-dm-relationship-analysis",
-      "source": "skills/instagram-dm-relationship-analysis",
+      "name": "json-canvas",
+      "source": "skills/json-canvas",
       "platforms": [
         "codex",
-        "claude"
+        "claude",
+        "antigravity"
       ]
     },
     {
@@ -70,7 +96,8 @@
       "source": "skills/media-note",
       "platforms": [
         "codex",
-        "claude"
+        "claude",
+        "antigravity"
       ]
     },
     {
@@ -78,7 +105,17 @@
       "source": "skills/note-prose-cleanup",
       "platforms": [
         "codex",
-        "claude"
+        "claude",
+        "antigravity"
+      ]
+    },
+    {
+      "name": "obsidian-bases",
+      "source": "skills/obsidian-bases",
+      "platforms": [
+        "codex",
+        "claude",
+        "antigravity"
       ]
     },
     {
@@ -86,7 +123,8 @@
       "source": "skills/obsidian-cli",
       "platforms": [
         "codex",
-        "claude"
+        "claude",
+        "antigravity"
       ]
     },
     {
@@ -94,7 +132,8 @@
       "source": "skills/obsidian-markdown",
       "platforms": [
         "codex",
-        "claude"
+        "claude",
+        "antigravity"
       ]
     },
     {
@@ -102,15 +141,18 @@
       "source": "skills/playwright",
       "platforms": [
         "codex",
-        "claude"
-      ]
+        "claude",
+        "antigravity"
+      ],
+      "enabled": false
     },
     {
       "name": "python-patterns",
       "source": "skills/python-patterns",
       "platforms": [
         "codex",
-        "claude"
+        "claude",
+        "antigravity"
       ]
     },
     {
@@ -118,7 +160,8 @@
       "source": "skills/python-testing",
       "platforms": [
         "codex",
-        "claude"
+        "claude",
+        "antigravity"
       ]
     },
     {
@@ -126,15 +169,17 @@
       "source": "skills/search-first",
       "platforms": [
         "codex",
-        "claude"
+        "claude",
+        "antigravity"
       ]
     },
     {
-      "name": "security-review",
-      "source": "skills/security-review",
+      "name": "security-checklist",
+      "source": "skills/security-checklist",
       "platforms": [
         "codex",
-        "claude"
+        "claude",
+        "antigravity"
       ]
     },
     {
@@ -142,7 +187,8 @@
       "source": "skills/selective-delegation",
       "platforms": [
         "codex",
-        "claude"
+        "claude",
+        "antigravity"
       ]
     },
     {
@@ -150,7 +196,8 @@
       "source": "skills/source-grounded-note-rewriter",
       "platforms": [
         "codex",
-        "claude"
+        "claude",
+        "antigravity"
       ]
     },
     {
@@ -158,7 +205,8 @@
       "source": "skills/tech-resume",
       "platforms": [
         "codex",
-        "claude"
+        "claude",
+        "antigravity"
       ]
     },
     {
@@ -166,7 +214,8 @@
       "source": "skills/travel-concierge",
       "platforms": [
         "codex",
-        "claude"
+        "claude",
+        "antigravity"
       ]
     },
     {
@@ -174,7 +223,8 @@
       "source": "skills/web-article-archive",
       "platforms": [
         "codex",
-        "claude"
+        "claude",
+        "antigravity"
       ]
     }
   ],
@@ -184,7 +234,8 @@
       "source": ".local/skills/impeccable",
       "platforms": [
         "codex",
-        "claude"
+        "claude",
+        "antigravity"
       ]
     },
     {
@@ -192,7 +243,26 @@
       "source": ".local/skills/write-like-me",
       "platforms": [
         "codex",
-        "claude"
+        "claude",
+        "antigravity"
+      ]
+    },
+    {
+      "name": "grad-application-writer",
+      "source": ".local/skills/grad-application-writer",
+      "platforms": [
+        "codex",
+        "claude",
+        "antigravity"
+      ]
+    },
+    {
+      "name": "grad-application-translator",
+      "source": ".local/skills/grad-application-translator",
+      "platforms": [
+        "codex",
+        "claude",
+        "antigravity"
       ]
     }
   ],
@@ -203,7 +273,8 @@
       "platforms": [
         "codex",
         "claude"
-      ]
+      ],
+      "enabled": false
     }
   ],
   "retired": {
@@ -226,11 +297,10 @@
     "finding-duplicate-functions": "coding-standards",
     "grill-me": "development-profile",
     "hatch-pet": "Work Pets plugin",
+    "instagram-dm-relationship-analysis": "2026-11-16 使用者決定刪除：已不再使用；內容仍在 Git 歷史中",
     "iterative-retrieval": "Retired: unused or redundant generic guidance; no automatic reinstall",
-    "json-canvas": "Retired: unused or redundant generic guidance; no automatic reinstall",
     "mcp-server-patterns": "backend-development",
     "mle-workflow": "backend-development",
-    "obsidian-bases": "obsidian-markdown",
     "pdf": "platform plugin",
     "post-mortem": "development-profile",
     "postgres-patterns": "backend-development",
@@ -238,6 +308,7 @@
     "quiz-me": "shared communication profile",
     "regex-vs-llm-structured-text": "Retired: unused or redundant generic guidance; no automatic reinstall",
     "resume-health-check": "tech-resume",
+    "security-review": "security-checklist",
     "skill-trigger-eval": "SKHub maintenance checks",
     "systematic-debugging": "development-profile",
     "tdd-workflow": "development-profile",
@@ -248,6 +319,7 @@
   },
   "upstream": {
     "agentkit": "f02fe81cb5b8930fbf337a79baa7b7d96c926cfc",
-    "mattpocock/skills": "49dd158d1076134a641b33efb035946536778336"
+    "mattpocock/skills": "49dd158d1076134a641b33efb035946536778336",
+    "obsidianmd/obsidian-skills": "43d0e1faa2c671b07264cfd5e2406d6f5745eba5"
   }
 }
