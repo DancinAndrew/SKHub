@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 
 import medianote
-from medianote_lib import agy_asr, asr, common
+from medianote_lib import agy_asr, asr, common, podcast, youtube
 from medianote_lib.common import MediaNoteError
 
 
@@ -54,10 +54,36 @@ def test_cli_falls_back_to_whisper_when_agy_fails(audio, capsys, monkeypatch):
         "duration": 90.0, "elapsed_s": 0.1, "model": "whisper-x",
         "language_runs": [{"language": "zh", "start": 0, "end": None}],
         "segments": [{"start": 0, "end": 5, "text": "後備轉錄", "language": "zh"}]})
-    assert medianote.main(["transcript", str(audio)]) == 0
+    assert medianote.main(["transcript", str(audio), "--asr-backend", "auto"]) == 0
     result = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
     assert result["method"] == "asr:whisper-x"
     assert medianote.main(["transcript", str(audio), "--asr-backend", "agy", "--title", "x"]) == 1
+
+
+def test_transcription_stops_until_user_picks_a_backend(audio, capsys, monkeypatch):
+    def forbidden(*_a, **_k):
+        raise AssertionError("must not download, upload or transcribe before the user chooses")
+
+    monkeypatch.setattr(agy_asr, "transcribe_file", forbidden)
+    monkeypatch.setattr(asr, "transcribe_file", forbidden)
+    monkeypatch.setattr(podcast, "resolve", forbidden)
+    monkeypatch.setattr(podcast, "download", forbidden)
+    monkeypatch.setattr(youtube, "download_audio", forbidden)
+    monkeypatch.setattr(youtube, "fetch_info", lambda url, work: {
+        "title": "t", "channel": "c", "upload_date": None, "duration": 5, "webpage_url": url,
+        "chapters": [], "subtitles": ["zh-TW"], "description": ""})
+    video = "https://www.youtube.com/watch?v=abcdefghijk"
+    for sources in ([str(audio)], ["https://example.com/feed.xml"], [video, "--force-asr"]):
+        assert medianote.main(["transcript", *sources]) == 1
+        assert "Ask the user" in capsys.readouterr().out
+
+
+def test_whisper_choice_never_calls_agy(audio, monkeypatch):
+    monkeypatch.setattr(agy_asr, "transcribe_file", lambda *a, **k: pytest.fail("audio must stay local"))
+    monkeypatch.setattr(asr, "transcribe_file", lambda p, w, **k: {
+        "duration": 90.0, "elapsed_s": 0.1, "language_runs": [],
+        "segments": [{"start": 0, "end": 5, "text": "本機轉錄", "language": "zh"}]})
+    assert medianote.main(["transcript", str(audio), "--asr-backend", "whisper"]) == 0
 
 
 def test_long_audio_is_split_into_ordered_chunks(audio, tmp_path, monkeypatch):

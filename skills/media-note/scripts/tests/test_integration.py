@@ -156,7 +156,7 @@ def test_transcript_command_local_route(audio, pdf, capsys, monkeypatch):
     monkeypatch.setattr(asr, "transcribe_file", fake_transcribe)
     code, result = run_cli(capsys, "probe", str(audio))
     assert code == 0 and result["total_duration"] == "00:00:05"
-    code, result = run_cli(capsys, "transcript", str(audio), str(audio), "--title", "課程", "--terms", "GAN, CNN")
+    code, result = run_cli(capsys, "transcript", str(audio), str(audio), "--asr-backend", "whisper", "--title", "課程", "--terms", "GAN, CNN")
     assert code == 0 and result["conversion"] == "opencc:s2twp" and len(result["parts"]) == 2
     assert result["parts"][1]["offset"] == 5.0 and seen["terms"] == ["GAN", "CNN"]
     text = Path(result["transcript_md"]).read_text(encoding="utf-8")

@@ -66,9 +66,17 @@ def _terms(args: argparse.Namespace) -> list[str]:
     return list(dict.fromkeys(terms))
 
 
+def _require_asr_choice(args: argparse.Namespace) -> None:
+    """Stop before any download or upload until the user has picked who transcribes."""
+    if not getattr(args, "asr_backend", None):
+        raise MediaNoteError(
+            "This source needs transcription and no --asr-backend was given. Ask the user who should transcribe it, "
+            "then rerun with --asr-backend whisper (stays on this Mac) or --asr-backend agy (uploads the audio to Gemini).")
+
+
 def _transcribe_one(path: Path, work: Path, args: argparse.Namespace, title: str, terms: list[str]) -> dict[str, Any]:
-    """agy (Gemini listens to the audio) first; local mlx-whisper when agy is missing or fails."""
-    backend = getattr(args, "asr_backend", "auto")
+    """Use the backend the user picked; only "auto" may move from agy (Gemini) to local mlx-whisper."""
+    backend = args.asr_backend
     if backend in ("auto", "agy"):
         try:
             return agy_asr.transcribe_file(path, work, title=title, terms=terms, max_seconds=args.max_seconds)
@@ -118,11 +126,13 @@ def transcribe(args: argparse.Namespace) -> dict[str, Any]:
                 segments = [s for s in segments if s.start < args.max_seconds]
             meta = {**base, "method": f"youtube-subs:{lang}", "duration": info["duration"]}
         else:
+            _require_asr_choice(args)
             audio = youtube.download_audio(url, work)
             downloaded.append(audio)
             segments, asr_meta = _run_asr([audio], work, args, title, (info["channel"],))
             meta = {**base, **asr_meta}
     elif kind == "podcast":
+        _require_asr_choice(args)
         episode = _episode(args)
         work, audio = podcast.download(episode)
         downloaded.append(audio)
@@ -132,6 +142,7 @@ def transcribe(args: argparse.Namespace) -> dict[str, Any]:
                 "upload_date": episode.published, "chapters": [], **asr_meta}
     else:
         files = _local_paths(args.sources)
+        _require_asr_choice(args)
         work = work_dir("local-" + short_hash(*[file_fingerprint(p) for p in files]))
         title = args.title or files[0].stem
         segments, asr_meta = _run_asr(files, work, args, title)

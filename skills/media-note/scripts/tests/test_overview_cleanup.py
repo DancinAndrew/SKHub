@@ -149,9 +149,9 @@ def test_youtube_asr_transcript_deletes_downloaded_audio(tmp_path, capsys, monke
     monkeypatch.setattr(asr, "transcribe_file", lambda path, work, **kw: {
         "duration": 5.0, "elapsed_s": 0.1, "language_runs": [], "segments": [{"start": 0, "end": 2, "text": "哈囉"}]})
     url = "https://www.youtube.com/watch?v=abcdefghijk"
-    code, result = run_cli(capsys, "transcript", url)
+    code, result = run_cli(capsys, "transcript", url, "--asr-backend", "whisper")
     assert code == 0 and len(result["media_removed"]) == 1 and not Path(result["media_removed"][0]).exists()
-    code, result = run_cli(capsys, "transcript", url, "--keep-media")
+    code, result = run_cli(capsys, "transcript", url, "--asr-backend", "whisper", "--keep-media")
     assert code == 0 and result["media_removed"] == []
 
 

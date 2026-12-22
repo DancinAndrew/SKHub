@@ -11,7 +11,7 @@ Frontmatter 保留 `title`、`date`、`source_type`、`source`、`transcript_met
 ```yaml
 note_style: reading-v3
 generator: media-note
-skill_version: 3.5.0
+skill_version: 3.6.0
 ```
 
 遷移既存筆記時保留原來源、身分欄位、建立日期、標籤與路徑；另加 `revised` 寫實際修改日期。不要把講者當年的職位或預測改成今天的現況。無可用時間戳時用 `timeline_mode: degraded`，在開頭說明影響，不編造精確秒數。

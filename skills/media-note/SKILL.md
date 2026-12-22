@@ -3,18 +3,18 @@ name: media-note
 description: >-
   Turn a YouTube video, a podcast episode (Spotify, Apple Podcasts, SoundOn, RSS, audio URL) or lecture
   recordings with optional slide PDFs into a Traditional Chinese Obsidian study note: fetch uploaded subtitles or
-  transcribe by letting Gemini listen through the agy CLI (local Whisper as fallback), capture chart/animation frames, and embed the matching slide pages. Use when the
+  transcribe with local Whisper or Gemini (ask the user which one first), capture chart/animation frames, and embed the matching slide pages. Use when the
   user shares such a link or files and asks to 做筆記、轉成筆記、整理成筆記、課程筆記、逐字稿轉筆記, make notes,
   or transcribe for notes. Replaces obsidian-course-note and spotify-podcast-course-note.
 metadata:
-  version: "3.5.0"
+  version: "3.6.0"
 ---
 
 # media-note
 
-版本 3.5.0：沒有可用字幕時，轉錄先交給 agy（Antigravity CLI，讓 Gemini 直接聽音訊），agy 不在或失敗才退回本機 Whisper。影音與課程筆記都使用完整白話推理的文章格式（reading-v3），版面依 note-format 的「版面與標記」（術語、程式碼、可點的講義頁連結、只截有額外資訊的投影片）；舊版時間軸只用來維護既有筆記。3.3 起筆記最前面是展開的「一分鐘看完」，總覽圖改用 `overview` 產生的 SVG（不用 Mermaid），下載的影片與音訊用完即刪。3.4 起正文分層：H2 是主題、H3 是回答問題的小節、H4 是小節裡的子主題，問題小節有 6 個以上就要分組，不再全部平鋪成 H2。
+版本 3.6.0：需要轉錄時，先問使用者要交給誰，再開始；沒有預設值，driver 沒收到 `--asr-backend` 會直接停下。影音與課程筆記都使用完整白話推理的文章格式（reading-v3），版面依 note-format 的「版面與標記」（術語、程式碼、可點的講義頁連結、只截有額外資訊的投影片）；舊版時間軸只用來維護既有筆記。3.3 起筆記最前面是展開的「一分鐘看完」，總覽圖改用 `overview` 產生的 SVG（不用 Mermaid），下載的影片與音訊用完即刪。3.4 起正文分層：H2 是主題、H3 是回答問題的小節、H4 是小節裡的子主題，問題小節有 6 個以上就要分組，不再全部平鋪成 H2。
 
-影音來源 → 逐字稿（上傳字幕或本機 Whisper）→ 需要時截影片圖表或嵌投影片頁 → 繁中 Obsidian 筆記。
+影音來源 → 逐字稿（上傳字幕，或使用者選定的轉錄方式）→ 需要時截影片圖表或嵌投影片頁 → 繁中 Obsidian 筆記。
 下載、轉錄、抽圖、PDF、對頁、路徑、驗收全部走同一支 driver，Codex 與 Claude Code 共用：
 
 ```bash
@@ -42,12 +42,23 @@ uv run ~/.agents/skills/media-note/scripts/medianote.py vaults
 1. **A 路線必問**：影片有沒有動畫、圖表、投影片要截圖進筆記？依 probe 給建議（直播、訪談、podcast 通常沒有；小Lin说 這類解說影片有）。
 2. **存放位置**：依 `vaults` 的 `use_for` 提議 vault 與資料夾，請使用者確認。
 3. **C 路線**：錄音檔與 PDF 的順序對不對。
+4. **需要轉錄時必問：這次交給誰轉錄？**（`transcript_plan` 是 `asr`，或要用 `--force-asr`）有可用的上傳字幕就不用問。
+
+   | 選項 | 音訊會去哪裡 | 速度與品質 | 參數 |
+   | --- | --- | --- | --- |
+   | 本機 Whisper | 留在這台電腦 | 快，每小時音訊約 3 分鐘；專有名詞較常聽錯 | `--asr-backend whisper` |
+   | Gemini（透過 agy） | 上傳到 Google | 慢很多；實測中文較準 | `--asr-backend agy` |
+
+   - 每次做筆記都重新問，不沿用上次的選擇。同一次請求有多個檔案時問一次即可，說清楚適用哪些檔案。
+   - 付費課程、課堂錄音或私人對話要特別提醒：選 Gemini 會把音訊傳出去。
+   - 選定的方式失敗時，回報原因並再問一次，不自行換另一種。只有使用者說「Gemini 失敗就改用本機」時才用 `--asr-backend auto`。
+   - 排程等無人回答的情況，只用排程指示已寫明的方式；沒寫明就停下回報。
 
 ```bash
 uv run ~/.agents/skills/media-note/scripts/medianote.py probe "https://www.youtube.com/watch?v=GkUnfbPyXVA"
 ```
 
-`transcript_plan` 是 `youtube-subs:<語言>` 代表有同語言的上傳字幕；`asr` 代表要轉錄（先 agy、後 Whisper），`asr_estimate` 是 Whisper 的預估時間，agy 實際會慢得多（見下方耗時）。
+`transcript_plan` 是 `youtube-subs:<語言>` 代表有同語言的上傳字幕；`asr` 代表要轉錄，先依上面第 4 點問使用者；`asr_estimate` 是 Whisper 的預估時間，agy 實際會慢得多（見下方耗時）。
 
 ## 2. 取得素材
 
@@ -55,10 +66,10 @@ uv run ~/.agents/skills/media-note/scripts/medianote.py probe "https://www.youtu
 
 ```bash
 uv run ~/.agents/skills/media-note/scripts/medianote.py transcript "https://www.youtube.com/watch?v=GkUnfbPyXVA"
-uv run ~/.agents/skills/media-note/scripts/medianote.py transcript "https://www.youtube.com/watch?v=YC7HD_-k4TI" --force-asr
+uv run ~/.agents/skills/media-note/scripts/medianote.py transcript "https://www.youtube.com/watch?v=YC7HD_-k4TI" --force-asr --asr-backend whisper
 ```
 
-有同語言的上傳字幕就用字幕，否則下載音訊轉錄：先用 agy（Gemini 直接聽，`gemini-4-carbon-high`），agy 不在 PATH、逾時、出錯或逐字稿看起來被截斷時，自動退回本機 Whisper；輸出的 `method` 寫實際用的後端（`asr:agy:…` 或 `asr:<whisper 模型>`）。`--asr-backend whisper` 跳過 agy、`--asr-backend agy` 不允許退回。YouTube 自動字幕一律不用。轉錄成功後，driver 自動刪掉它下載的音訊（輸出的 `media_removed`；要保留加 `--keep-media`），使用者自己的本機錄音不會被動到。`--force-asr` 在字幕品質很差時使用。`transcript.md` 每次執行都會覆寫：用 `--force-asr` 測試後要改回字幕版，就不帶旗標再跑一次。
+有同語言的上傳字幕就用字幕，否則要轉錄，並依使用者的選擇加上 `--asr-backend`：`whisper` 在本機轉錄；`agy` 讓 Gemini（`gemini-4-carbon-high`）直接聽，失敗就報錯，不會自動換；`auto` 是先 Gemini、失敗改本機。沒加這個參數時，driver 會在下載音訊前停下。輸出的 `method` 寫實際用的後端（`asr:agy:…` 或 `asr:<whisper 模型>`）。下文的 `transcript` 範例以 `whisper` 示意，執行時換成使用者選的。YouTube 自動字幕一律不用。轉錄成功後，driver 自動刪掉它下載的音訊（輸出的 `media_removed`；要保留加 `--keep-media`），使用者自己的本機錄音不會被動到。`--force-asr` 在字幕品質很差時使用。`transcript.md` 每次執行都會覆寫：用 `--force-asr` 測試後要改回字幕版，就不帶旗標再跑一次。
 
 使用者說有圖表時抽候選畫面（下載 720p 純影像）：
 
@@ -72,7 +83,7 @@ uv run ~/.agents/skills/media-note/scripts/medianote.py frames "https://www.yout
 
 ```bash
 uv run ~/.agents/skills/media-note/scripts/medianote.py probe "https://open.spotify.com/episode/1CNZv0gXOQesAJmCTWTTWx"
-uv run ~/.agents/skills/media-note/scripts/medianote.py transcript "https://open.spotify.com/episode/1CNZv0gXOQesAJmCTWTTWx"
+uv run ~/.agents/skills/media-note/scripts/medianote.py transcript "https://open.spotify.com/episode/1CNZv0gXOQesAJmCTWTTWx" --asr-backend whisper
 ```
 
 Spotify 只讀頁面上的單集標題與節目名，再到該節目的公開 RSS 找同名單集的音檔；找不到就請使用者給 RSS 或 Apple 連結，不繞過 DRM 或付費牆。RSS 網址要指定單集：
@@ -87,7 +98,7 @@ uv run ~/.agents/skills/media-note/scripts/medianote.py probe "https://feeds.sou
 
 ```bash
 uv run ~/.agents/skills/media-note/scripts/medianote.py pdf "Week2/1.Introduction-to-AI.pdf" "Week2/2.Introduction-to-ML.pdf"
-uv run ~/.agents/skills/media-note/scripts/medianote.py transcript "Week2/recordings/lecture-part1.m4a" "Week2/recordings/lecture-part2.m4a" "Week2/recordings/lecture-part3.m4a" --title "機器學習 Week2：Introduction to AI & ML" --terms-from "Week2/1.Introduction-to-AI.pdf" "Week2/2.Introduction-to-ML.pdf"
+uv run ~/.agents/skills/media-note/scripts/medianote.py transcript "Week2/recordings/lecture-part1.m4a" "Week2/recordings/lecture-part2.m4a" "Week2/recordings/lecture-part3.m4a" --asr-backend whisper --title "機器學習 Week2：Introduction to AI & ML" --terms-from "Week2/1.Introduction-to-AI.pdf" "Week2/2.Introduction-to-ML.pdf"
 uv run ~/.agents/skills/media-note/scripts/medianote.py align --work "<transcript 輸出的 work_dir>" --pdf "Week2/1.Introduction-to-AI.pdf" "Week2/2.Introduction-to-ML.pdf"
 ```
 
@@ -146,7 +157,7 @@ vault 一般寫入規則看 `vaults` 與 AGENTS：預設只新增，Business&Fin
 ## Gotchas
 
 - **不要從來源推測語言。** 中文授課環境的 ML 課也可能整堂講英文；強制用中文轉錄會得到亂碼，還因為一直重試解碼而慢 4 倍。driver 每 30 秒偵測一次語言；只有確定時才加 `--language zh|en`。
-- **Codex 不能當轉錄後備**：Codex CLI 只接受圖片附件，2026-11-30 要它轉錄 m4a 時回答無法直接聽取音訊，所以後備順序只有 agy → Whisper。
+- **Codex 不能轉錄**：Codex CLI 只接受圖片附件，2026-11-30 要它轉錄 m4a 時回答無法直接聽取音訊，所以選項只有 Whisper 和 agy。
 - **agy 在 print 模式不用 `--dangerously-skip-permissions`**：driver 只讓它讀切好的音檔、把逐字稿印到 stdout，stdin 一律關閉（否則會卡住）。
 - **Whisper 提示詞只影響第一個 30 秒窗口**（mlx-whisper 0.4.3 在關閉「參考前文」的防幻覺設定下無法延續提示），所以專有名詞常錯：「股癌／謝孟恭」→「古埃／聖夢恭」、Yann LeCun →「Yang Li Kun」。用 probe metadata 與 PDF 術語校正，沒有依據的名字不要猜；課程筆記要附一張「聽成 → 實際」對照表。
 - **字幕可能晚幾小時才上傳。** M觀點 EP336 上傳隔天就有 `zh-TW` 字幕；剛上架的影片 probe 說要 ASR 時，可以問使用者要不要等。
@@ -164,7 +175,8 @@ vault 一般寫入規則看 `vaults` 與 AGENTS：預設只新增，Business&Fin
 | 症狀 | 處理 |
 | --- | --- |
 | `Failed to initialize cache at ~/.cache/uv` | 在 Codex 沙箱內：用提升權限重跑 |
-| `agy ASR unavailable … falling back to whisper` | agy 失敗已自動改用 Whisper；看 stderr 的原因（逾時、截斷、未登入），要強制 agy 就加 `--asr-backend agy` 重跑 |
+| `This source needs transcription and no --asr-backend was given` | 還沒問使用者要交給誰轉錄；問完再加 `--asr-backend` 重跑，不要自己選 |
+| `agy ASR unavailable … falling back to whisper` | 只有 `auto` 會出現：Gemini 失敗，已改用 Whisper；原因看 stderr（逾時、截斷、未登入） |
 | `mlx-whisper cannot reach the Apple GPU (Metal)` | 轉錄必須在沙箱外執行：用提升權限重跑 |
 | `YouTube asked to sign in to confirm you're not a bot` | 稍後重試；使用者明確同意後才設 `MEDIANOTE_YTDLP_ARGS='--cookies-from-browser chrome'`（會讀瀏覽器 cookie） |
 | `WARNING: no node/deno/bun on PATH` | 先用已安裝的 node／deno；缺少就回報，安裝另依使用者授權 |
