@@ -11,7 +11,7 @@ Frontmatter 保留 `title`、`date`、`source_type`、`source`、`transcript_met
 ```yaml
 note_style: reading-v3
 generator: media-note
-skill_version: 3.6.0
+skill_version: 3.6.1
 ```
 
 遷移既存筆記時保留原來源、身分欄位、建立日期、標籤與路徑；另加 `revised` 寫實際修改日期。不要把講者當年的職位或預測改成今天的現況。無可用時間戳時用 `timeline_mode: degraded`，在開頭說明影響，不編造精確秒數。
@@ -59,11 +59,11 @@ H1 標題之後依序放：
 
 ### 總覽圖的做法
 
-總覽圖是整理者製作的閱讀地圖，用 `overview` 從一份 JSON 規格產生 SVG，不手寫座標、不用 Mermaid：版面、中文換行、箭頭繞線與圖例都由 driver 處理，你只決定內容與關係。
+總覽圖是整理者製作的閱讀地圖，用 `overview` 從一份 JSON 規格產生 SVG，不手寫座標、不用 Mermaid：版面、中文換行、箭頭繞線與圖例都由 driver 處理，你只決定內容與關係。手寫時中文換行與方塊高度估錯就會溢出，Mermaid 的字又小又擠。
 
 1. 在工作區寫 `overview.json`：
 	- `lanes`：2–4 欄，每欄是一個講述段落或一個並列問題，`title` 用問題或結論、`time` 寫時段；`color` 可省略（依序藍、綠、紅、紫）。
-	- `items`：每欄 2–4 個方塊。`title` 約 12 字內，`text` 約 30 字內，寫結論或關鍵數字，不寫整段。條件、限制、待查的事用 `"kind": "condition"`（黃色虛框）。全圖方塊文字約 260 字內，超過會警告。
+	- `items`：每欄 2–4 個方塊。`title` 約 12 字內，`text` 約 30 字內，寫結論或關鍵數字，不寫整段。條件、限制、待查的事用 `"kind": "condition"`（黃色虛框）。全圖方塊文字約 260 字內，超過會警告，那代表細節該回到正文。
 	- `edges`：只畫來源支持的關係。`solid` 是講者明說的作用或順序；`dashed` 是條件、回頭更新或整理者推論待驗證；`label` 約 6 字內。並列主題、彼此沒有因果的節目可以不畫箭頭，不硬造唯一論點。
 	- `title` 與 `desc`：`desc` 用完整句子寫出圖的內容，它是 SVG 的無障礙說明；`alt` 是嵌入時顯示的短說明。
 2. 執行 `MN overview --spec WORK/overview.json --out "<attachments_dir>/overview.svg"`，打開輸出的 `preview_png` 看一次：文字不能溢出方塊、箭頭不能壓字、手機寬度（約 450 像素縮圖）仍讀得懂。有問題就改 JSON，用 `--replace` 重畫；已發布的圖不覆寫。
