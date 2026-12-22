@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 import argparse
+import json
 from pathlib import Path
 from typing import Any
 
-from . import align, asr, checknote, frames, pdfpages, podcast, subs, textclean, transcript, vaults, youtube
-from .common import (MediaNoteError, Segment, file_fingerprint, fmt_ts, probe_duration, read_json, short_hash, work_dir,
-                     write_json, write_text)
+from . import agy_asr, align, asr, checknote, cleanup, frames, overview, pdfpages, podcast, subs, textclean, transcript, vaults, youtube
+from .common import (MediaNoteError, Segment, file_fingerprint, fmt_ts, log, probe_duration, read_json, short_hash,
+                     work_dir, write_json, write_text)
 
 ASR_MINUTES_PER_HOUR = 60 / asr.REALTIME_FACTOR_ESTIMATE
 
@@ -65,28 +66,44 @@ def _terms(args: argparse.Namespace) -> list[str]:
     return list(dict.fromkeys(terms))
 
 
+def _transcribe_one(path: Path, work: Path, args: argparse.Namespace, title: str, terms: list[str]) -> dict[str, Any]:
+    """agy (Gemini listens to the audio) first; local mlx-whisper when agy is missing or fails."""
+    backend = getattr(args, "asr_backend", "auto")
+    if backend in ("auto", "agy"):
+        try:
+            return agy_asr.transcribe_file(path, work, title=title, terms=terms, max_seconds=args.max_seconds)
+        except MediaNoteError as exc:
+            if backend == "agy":
+                raise
+            log(f"agy ASR unavailable for {path.name} ({exc}); falling back to whisper")
+    result = asr.transcribe_file(path, work, model_name=args.model, language=args.language, title=title,
+                                 terms=terms, max_seconds=args.max_seconds)
+    return {**result, "model": result.get("model", args.model)}
+
+
 def _run_asr(files: list[Path], work: Path, args: argparse.Namespace, title: str,
              context_terms: tuple[str | None, ...] = ()) -> tuple[list[Segment], dict[str, Any]]:
     segments: list[Segment] = []
-    parts, stats_total = [], {}
+    parts, stats_total, backends = [], {}, []
     offset = 0.0
     terms = list(dict.fromkeys([t for t in context_terms if t] + _terms(args)))
     for path in files:
-        result = asr.transcribe_file(path, work, model_name=args.model, language=args.language, title=title,
-                                     terms=terms, max_seconds=args.max_seconds)
+        result = _transcribe_one(path, work, args, title, terms)
+        backends.append(result["model"])
         cleaned, stats = textclean.clean_asr_segments(result["segments"])
         segments += [seg.shifted(offset) for seg in cleaned]
         parts.append({"file": str(path), "offset": round(offset, 2), "duration": round(result["duration"], 2),
                       "language_runs": result["language_runs"], "elapsed_s": result["elapsed_s"]})
         stats_total = {k: stats_total.get(k, 0) + v for k, v in stats.items()}
         offset += result["duration"]
-    return segments, {"parts": parts, "asr_stats": stats_total, "method": f"asr:{args.model}", "duration": round(offset, 2),
+    return segments, {"parts": parts, "asr_stats": stats_total, "method": "asr:" + "+".join(dict.fromkeys(backends)), "duration": round(offset, 2),
                       "prompt_terms": terms}
 
 
 def transcribe(args: argparse.Namespace) -> dict[str, Any]:
     kind = _kind(args.sources)
     meta: dict[str, Any]
+    downloaded: list[Path] = []    # media this command fetched into the cache; never the user's local files
     if kind == "youtube":
         url = args.sources[0]
         work = work_dir(f"yt-{youtube.video_id(url)}")
@@ -101,11 +118,14 @@ def transcribe(args: argparse.Namespace) -> dict[str, Any]:
                 segments = [s for s in segments if s.start < args.max_seconds]
             meta = {**base, "method": f"youtube-subs:{lang}", "duration": info["duration"]}
         else:
-            segments, asr_meta = _run_asr([youtube.download_audio(url, work)], work, args, title, (info["channel"],))
+            audio = youtube.download_audio(url, work)
+            downloaded.append(audio)
+            segments, asr_meta = _run_asr([audio], work, args, title, (info["channel"],))
             meta = {**base, **asr_meta}
     elif kind == "podcast":
         episode = _episode(args)
         work, audio = podcast.download(episode)
+        downloaded.append(audio)
         title = args.title or episode.title
         segments, asr_meta = _run_asr([audio], work, args, title, (episode.show, episode.author))
         meta = {"title": title, "source": episode.page_url or episode.audio_url, "channel": episode.show,
@@ -121,10 +141,18 @@ def transcribe(args: argparse.Namespace) -> dict[str, Any]:
     segments, conversion = textclean.convert_segments(segments, args.convert)
     meta["conversion"] = conversion
     saved = transcript.save(work, meta, segments)
+    removed = []
+    if not getattr(args, "keep_media", False):
+        for media in downloaded:
+            if media.is_file():
+                media.unlink()
+                removed.append(str(media))
+        if removed:
+            log("removed downloaded audio after transcription (use --keep-media to keep it)")
     return {"kind": kind, "work_dir": str(work), "title": meta["title"], "method": meta["method"],
             "duration": fmt_ts(float(meta.get("duration") or segments[-1].end), True), "conversion": conversion,
             "chapters": len(meta.get("chapters") or []), "parts": meta.get("parts"), "asr_stats": meta.get("asr_stats"),
-            **saved}
+            "media_removed": removed, **saved}
 
 
 def frames_cmd(args: argparse.Namespace) -> dict[str, Any]:
@@ -200,3 +228,32 @@ def paths_cmd(args: argparse.Namespace) -> dict[str, Any]:
 def check_cmd(args: argparse.Namespace) -> dict[str, Any]:
     return checknote.check(Path(args.note).expanduser().resolve(),
                            Path(args.coverage).expanduser().resolve() if getattr(args, "coverage", None) else None)
+
+
+def overview_cmd(args: argparse.Namespace) -> dict[str, Any]:
+    spec_path = Path(args.spec).expanduser().resolve()
+    try:
+        spec = json.loads(spec_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise MediaNoteError(f"Cannot read overview spec {spec_path}: {exc}") from exc
+    out = Path(args.out).expanduser().resolve()
+    if out.suffix.lower() != ".svg":
+        raise MediaNoteError("--out must be an .svg file inside the note's attachments folder.")
+    if out.exists() and not args.replace:
+        raise MediaNoteError(f"Refusing to overwrite {out}; pass --replace only for an unpublished draft.")
+    svg, warnings = overview.render(spec, args.width)
+    write_text(out, svg)
+    preview = overview.preview_png(out, Path(args.preview).expanduser() if args.preview else spec_path.with_suffix(".preview.png"))
+    if preview is None:
+        warnings.append("no PNG preview renderer; open the SVG and check legibility before publishing")
+    embed = _embed(str(out))
+    alt = str(spec.get("alt") or spec["title"]).replace("|", "／").replace("]", "）")
+    return {"svg": str(out), "preview_png": str(preview) if preview else None, "warnings": warnings,
+            "embed": embed[:-2] + f"|{alt}|{args.embed_width}]]" if embed else None}
+
+
+def cleanup_cmd(args: argparse.Namespace) -> dict[str, Any]:
+    if bool(args.work) == args.all:
+        raise MediaNoteError("Pass either --work DIR ... or --all.")
+    works = [Path(w) for w in args.work] if args.work else cleanup.all_work_dirs()
+    return cleanup.clean(works, args.min_age_hours, args.dry_run)

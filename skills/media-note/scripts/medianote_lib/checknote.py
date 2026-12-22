@@ -31,6 +31,11 @@ READBACK_RANGE = re.compile(r"回聽\s+(\d{1,2}(?::\d{2}){1,2})\s*[–—~-]\s*(
 TYPE_TAG = {"youtube": "type/video-note", "podcast": "type/podcast-note", "course": "type/course-note"}
 DEGRADED_HEADING = re.compile(r"^#{3,4} (?:講述順序|缺失段落補充)", re.MULTILINE)
 LIST_MARKER = re.compile(r"^[-*+] |^\d+[.)] ")
+ONE_MINUTE = re.compile(r"^> \[!abstract\]([+-]?)\s*一分鐘看完")
+ONE_MINUTE_CHARS = (220, 650)       # roughly one minute of Traditional Chinese reading
+HEADING = re.compile(r"^(#{1,6}) \S")
+FLAT_SECTIONS = 6                   # 3.4+: this many question sections at one level should be grouped under topic H2s
+IMAGE_LINE = re.compile(r"!\[\[[^\]]+\.(?:svg|png|jpe?g|webp)(?:[#|][^\]]*)?\]\]|!\[[^\]]*\]\([^)]+\.(?:svg|png|jpe?g|webp)\)", re.I)
 
 
 def _frontmatter(text: str) -> tuple[dict[str, str], list[str]]:
@@ -146,6 +151,91 @@ def _unexplained_acronyms(body: str) -> list[str]:
             if not any(marker in window for marker in EXPLANATION_MARKERS):
                 flagged.append(token)
     return flagged
+
+
+def _version_at_least(value: str | None, target: tuple[int, int]) -> bool:
+    numbers = re.findall(r"\d+", value or "")[:2]
+    return len(numbers) == 2 and (int(numbers[0]), int(numbers[1])) >= target
+
+
+def _opening(lines: list[str]) -> tuple[list[str], list[str]]:
+    """skill 3.3+: an expanded one-minute summary right after the H1, then an image overview before chapter one."""
+    errors, warnings = [], []
+    fenced = False
+    h1 = next((i for i, l in enumerate(lines) if l.startswith("# ")), None)
+    first_h2 = next((i for i, l in enumerate(lines) if l.startswith("## ")), len(lines))
+    summary = next((i for i, l in enumerate(lines) if ONE_MINUTE.match(l)), None)
+    for number, line in enumerate(lines):
+        if line.lstrip().startswith("```"):
+            if not fenced and line.strip().lower().startswith("```mermaid"):
+                if number < first_h2:
+                    errors.append(f"line {number + 1}: overview must be an image rendered with `overview` (SVG), not Mermaid")
+                else:
+                    warnings.append(f"line {number + 1}: Mermaid diagram; prefer an `overview`-style SVG for readability")
+            fenced = not fenced
+    if summary is None:
+        errors.append("missing `> [!abstract] 一分鐘看完` callout at the top of the note")
+    else:
+        if ONE_MINUTE.match(lines[summary]).group(1) == "-":
+            errors.append(f"line {summary + 1}: 一分鐘看完 must stay expanded (`[!abstract]`, not `[!abstract]-`)")
+        if summary > first_h2:
+            errors.append(f"line {summary + 1}: 一分鐘看完 must come before the first chapter heading")
+        if h1 is not None and any(l.strip() for l in lines[h1 + 1:summary]):
+            warnings.append("一分鐘看完 should be the first block right after the H1 title")
+        body = []
+        for line in lines[summary + 1:]:
+            if not line.startswith(">"):
+                break
+            body.append(line)
+        chars = len(re.findall(r"[\u4e00-\u9fffA-Za-z0-9]", "\n".join(body)))
+        if chars < ONE_MINUTE_CHARS[0]:
+            warnings.append(f"一分鐘看完 has {chars} characters; a detailed one-minute summary is usually {ONE_MINUTE_CHARS[0]}–{ONE_MINUTE_CHARS[1]}")
+        elif chars > ONE_MINUTE_CHARS[1]:
+            warnings.append(f"一分鐘看完 has {chars} characters; more than one minute of reading")
+    start = summary if summary is not None else (h1 or 0)
+    if not any(IMAGE_LINE.search(l) for l in lines[start:first_h2]):
+        errors.append("missing overview image between 一分鐘看完 and the first chapter (render it with `overview`)")
+    return errors, warnings
+
+
+def _outline(lines: list[str]) -> tuple[list[str], list[str]]:
+    """skill 3.4+: body headings nest H2 topic → H3 question → H4 part, without skipping a level.
+
+    Each question section ends with a 這節記住 tip (or, without tips, carries a 回聽 line). An H2 holding exactly one
+    of them is a flat question section; six or more of those means the questions were never grouped into topics.
+    """
+    errors, warnings = [], []
+    headings, fenced, body_start = [], False, 0
+    if lines[:1] == ["---"]:
+        body_start = next((i + 1 for i, l in enumerate(lines[1:], 1) if l.strip() == "---"), 0)
+    for number, line in enumerate(lines[body_start:], body_start):
+        if re.sub(r"^(?:>\s*)+", "", line).lstrip().startswith("```"):
+            fenced = not fenced
+            continue
+        match = None if fenced else HEADING.match(line)
+        if match:
+            headings.append((number, len(match.group(1))))
+    previous = 1
+    for number, level in headings:
+        if level > previous + 1:
+            errors.append(f"line {number + 1}: heading jumps from H{previous} to H{level}; nest H2 → H3 → H4")
+        previous = level
+    if any("[!tip] 這節記住" in l for l in lines):
+        marks = lambda span: sum("[!tip] 這節記住" in l for l in span)
+    else:
+        marks = lambda span: sum(bool(READBACK_RANGE.search(l)) for l in span)
+    flat_questions = 0
+    for index, (number, level) in enumerate(headings):
+        if level != 2:
+            continue
+        rest = headings[index + 1:]
+        end = next((n for n, lv in rest if lv <= 2), len(lines))
+        if sum(n < end and lv == 3 for n, lv in rest) == 1:
+            warnings.append(f"line {number + 1}: H2 has a single H3; merge them, or make it a question under a topic H2")
+        flat_questions += marks(lines[number + 1:end]) == 1
+    if flat_questions >= FLAT_SECTIONS:
+        warnings.append(f"{flat_questions} question sections are flat H2s; group them under topic H2s with H3 questions")
+    return errors, warnings
 
 
 def _article_ranges(lines: list[str], duration: float | None, degraded: bool) -> tuple[list[str], list[str], int]:
@@ -268,6 +358,14 @@ def check(note: Path, coverage: Path | None = None) -> dict[str, Any]:
         ce, cw, coverage_status = _coverage(coverage, note, fields, duration)
         errors += ce
         warnings += cw
+        if _version_at_least(fields.get("skill_version"), (3, 3)):
+            oe, ow = _opening(lines)
+            errors += oe
+            warnings += ow
+        if _version_at_least(fields.get("skill_version"), (3, 4)):
+            he, hw = _outline(lines)
+            errors += he
+            warnings += hw
     else:
         positions = [next((i for i, l in enumerate(lines) if l.strip() == h), -1) for h in REQUIRED_HEADINGS]
         errors += [f"missing heading `{h}`" for h, pos in zip(REQUIRED_HEADINGS, positions) if pos == -1]

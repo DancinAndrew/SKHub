@@ -3,16 +3,16 @@ name: media-note
 description: >-
   Turn a YouTube video, a podcast episode (Spotify, Apple Podcasts, SoundOn, RSS, audio URL) or lecture
   recordings with optional slide PDFs into a Traditional Chinese Obsidian study note: fetch uploaded subtitles or
-  transcribe locally with Whisper, capture chart/animation frames, and embed the matching slide pages. Use when the
+  transcribe by letting Gemini listen through the agy CLI (local Whisper as fallback), capture chart/animation frames, and embed the matching slide pages. Use when the
   user shares such a link or files and asks to 做筆記、轉成筆記、整理成筆記、課程筆記、逐字稿轉筆記, make notes,
   or transcribe for notes. Replaces obsidian-course-note and spotify-podcast-course-note.
 metadata:
-  version: "3.2.1"
+  version: "3.5.0"
 ---
 
 # media-note
 
-版本 3.2.1：影音與課程筆記都使用完整白話推理的文章格式（reading-v3），版面依 note-format 的「版面與標記」（術語、程式碼、可點的講義頁連結、只截有額外資訊的投影片）；舊版時間軸只用來維護既有筆記。
+版本 3.5.0：沒有可用字幕時，轉錄先交給 agy（Antigravity CLI，讓 Gemini 直接聽音訊），agy 不在或失敗才退回本機 Whisper。影音與課程筆記都使用完整白話推理的文章格式（reading-v3），版面依 note-format 的「版面與標記」（術語、程式碼、可點的講義頁連結、只截有額外資訊的投影片）；舊版時間軸只用來維護既有筆記。3.3 起筆記最前面是展開的「一分鐘看完」，總覽圖改用 `overview` 產生的 SVG（不用 Mermaid），下載的影片與音訊用完即刪。3.4 起正文分層：H2 是主題、H3 是回答問題的小節、H4 是小節裡的子主題，問題小節有 6 個以上就要分組，不再全部平鋪成 H2。
 
 影音來源 → 逐字稿（上傳字幕或本機 Whisper）→ 需要時截影片圖表或嵌投影片頁 → 繁中 Obsidian 筆記。
 下載、轉錄、抽圖、PDF、對頁、路徑、驗收全部走同一支 driver，Codex 與 Claude Code 共用：
@@ -47,7 +47,7 @@ uv run ~/.agents/skills/media-note/scripts/medianote.py vaults
 uv run ~/.agents/skills/media-note/scripts/medianote.py probe "https://www.youtube.com/watch?v=GkUnfbPyXVA"
 ```
 
-`transcript_plan` 是 `youtube-subs:<語言>` 代表有同語言的上傳字幕；`asr` 代表要本機轉錄，`asr_estimate` 是預估時間。
+`transcript_plan` 是 `youtube-subs:<語言>` 代表有同語言的上傳字幕；`asr` 代表要轉錄（先 agy、後 Whisper），`asr_estimate` 是 Whisper 的預估時間，agy 實際會慢得多（見下方耗時）。
 
 ## 2. 取得素材
 
@@ -58,7 +58,7 @@ uv run ~/.agents/skills/media-note/scripts/medianote.py transcript "https://www.
 uv run ~/.agents/skills/media-note/scripts/medianote.py transcript "https://www.youtube.com/watch?v=YC7HD_-k4TI" --force-asr
 ```
 
-有同語言的上傳字幕就用字幕，否則下載音訊跑 Whisper；YouTube 自動字幕一律不用。`--force-asr` 在字幕品質很差時使用。`transcript.md` 每次執行都會覆寫：用 `--force-asr` 測試後要改回字幕版，就不帶旗標再跑一次。
+有同語言的上傳字幕就用字幕，否則下載音訊轉錄：先用 agy（Gemini 直接聽，`gemini-4-carbon-high`），agy 不在 PATH、逾時、出錯或逐字稿看起來被截斷時，自動退回本機 Whisper；輸出的 `method` 寫實際用的後端（`asr:agy:…` 或 `asr:<whisper 模型>`）。`--asr-backend whisper` 跳過 agy、`--asr-backend agy` 不允許退回。YouTube 自動字幕一律不用。轉錄成功後，driver 自動刪掉它下載的音訊（輸出的 `media_removed`；要保留加 `--keep-media`），使用者自己的本機錄音不會被動到。`--force-asr` 在字幕品質很差時使用。`transcript.md` 每次執行都會覆寫：用 `--force-asr` 測試後要改回字幕版，就不帶旗標再跑一次。
 
 使用者說有圖表時抽候選畫面（下載 720p 純影像）：
 
@@ -93,7 +93,7 @@ uv run ~/.agents/skills/media-note/scripts/medianote.py align --work "<transcrip
 
 `--work` 用 `transcript` 輸出的 `work_dir`。`align` 產生 `align/alignment.md`：每分鐘對到哪一頁（D1＝第一份 PDF）與分數。它只是候選，**一定要**對照 `pdf` 輸出的縮圖 sheet 和逐字稿確認；分數 < 0.08 的段落靠縮圖判斷，整段都沒有對應頁時，多半是講義沒給齊，要在筆記註明。
 
-耗時（Apple M5 實測，whisper-large-v3-turbo）：每小時音訊約 3 分鐘（98 分鐘英文課 3.8 分鐘、70 分鐘中文 podcast 3.1 分鐘），外加 YouTube 下載約 1.5 MiB/s。能背景執行就背景執行。
+耗時：agy 把音訊切成 10 分鐘一段、預設 3 段同時送，2026-11-30 實測 83 秒中文課花 4.7 分鐘（約 0.3 倍速，主要是每次呼叫的固定開銷），品質比 Whisper 好（Whisper 把「級距」聽成「急劇」、「錯四分之一」聽成「錯1分」）。長片或大量影片要背景執行，必要時調高 `MEDIANOTE_AGY_PARALLEL`。Whisper（Apple M5 實測，whisper-large-v3-turbo）：每小時音訊約 3 分鐘（98 分鐘英文課 3.8 分鐘、70 分鐘中文 podcast 3.1 分鐘），外加 YouTube 下載約 1.5 MiB/s。能背景執行就背景執行。
 
 ## 3. 寫筆記
 
@@ -104,7 +104,7 @@ uv run ~/.agents/skills/media-note/scripts/medianote.py align --work "<transcrip
    uv run ~/.agents/skills/media-note/scripts/medianote.py paths --vault Engineering --title "機器學習 Week2：Introduction to AI & ML"
    ```
 
-3. 按 note-format 的語意章節寫完整閱讀文章，保留主要說話順序與必要推理；開頭順序、列點、粗體、術語格式、螢光、callout 顏色、「這節記住」、公式、程式碼、講義頁連結與回聽位置都照 note-format 的「版面與標記」。課程有 notebook 時先讀它，程式碼以講義與 notebook 原文為準。全篇來源 coverage 留工作區。課程錄音同樣用這個格式；course-format 只用來維護既有的舊版時間軸筆記，不批次改無生成證據的課程。
+3. 按 note-format 的語意章節寫完整閱讀文章，保留主要說話順序與必要推理；標題依 note-format「標題層級」分成 H2 主題／H3 問題小節／H4 子主題，先列出大綱確認分組再寫內容；最前面是展開的 `> [!abstract] 一分鐘看完`（正文寫完後再寫，只摘要正文已有內容），開頭順序、列點、粗體、術語格式、螢光、callout 顏色、「這節記住」、公式、程式碼、講義頁連結與回聽位置都照 note-format 的「版面與標記」。課程有 notebook 時先讀它，程式碼以講義與 notebook 原文為準。全篇來源 coverage 留工作區。課程錄音同樣用這個格式；course-format 只用來維護既有的舊版時間軸筆記，不批次改無生成證據的課程。
 4. 圖片：
    - A：挑能支撐各段解釋的原圖候選（總覽圖不能取代原圖），依筆記順序匯出，貼上輸出的 `embed`：
 
@@ -118,21 +118,36 @@ uv run ~/.agents/skills/media-note/scripts/medianote.py align --work "<transcrip
      uv run ~/.agents/skills/media-note/scripts/medianote.py export-pages --pdf "Week2/2.Introduction-to-ML.pdf" --pages 4,8,13,19,23,26,29,35,40,45,46,48,50,53 --dest "<paths 輸出的 attachments_dir>"
      ```
 
-5. **逐字稿不寫進 vault。** 它只是中間產物，留在 `<work_dir>/transcript.md`；完成來源覆蓋、查證、發布讀回與收據後才清理本次獨占的中間素材；保留工作區的來源讀取證據與雜湊以供授權修訂，不刪其他 worker 正在用的共用快取。筆記裡不要放逐字稿連結，也不要加「與既有筆記的連結」那一節。
-6. 依 research-policy 查證會過期的事實。一定要打開原文核對，不能只看搜尋摘要；一般 JavaScript 頁面可用許可的瀏覽器工具；遇到明確存取拒絕、付費牆或授權限制就停止該取得途徑，找合法公開一手來源或標限制，不換工具繞過。講時事的 podcast，這一步通常最花時間。
-7. 寫到 `paths` 的 `note`，執行結構檢查（reading-v3 可加 `--coverage WORK/coverage.json`），逐項處理錯誤與解釋警告，再依 note-format 完成人工來源與語意核對；`ok: true` 不是內容已驗證：
+   - 總覽圖：照 note-format「總覽圖的做法」在工作區寫 `overview.json`，產生 SVG 後打開 `preview_png` 確認文字沒有溢出、箭頭沒有壓字，再貼上輸出的 `embed`：
+
+     ```bash
+     uv run ~/.agents/skills/media-note/scripts/medianote.py overview --spec "$HOME/.cache/media-note/yt-8BN8p5xDkzw/overview.json" --out "<paths 輸出的 attachments_dir>/overview.svg"
+     ```
+
+5. **逐字稿不寫進 vault。** 它只是中間產物，留在 `<work_dir>/transcript.md`；筆記裡不要放逐字稿連結，也不要加「與既有筆記的連結」那一節。
+6. **影片用完就刪。** 原圖匯出完、筆記寫好後，立刻刪掉這次下載的影片、音訊與 1 fps 縮圖，避免快取吃光硬碟（一部長影片 0.5–1 GB）：
+
+   ```bash
+   uv run ~/.agents/skills/media-note/scripts/medianote.py cleanup --work "<transcript／frames 輸出的 work_dir>"
+   ```
+
+   它只刪快取資料夾內的下載素材，保留 `transcript.md/json`、字幕、`info.json`、`frames/candidates.json` 與候選縮圖總表（之後查證仍用得到）；指到快取以外的路徑會拒絕，所以不會碰到課程錄音等本機原始檔。之後若要補匯出原圖，重跑 `frames <URL>` 會重新下載，候選編號不變。批次或排程收尾時用 `cleanup --all --min-age-hours 2` 清掉整個快取裡兩小時沒動過的素材，正在下載或轉錄（檔案仍被開啟）的會自動跳過。回報時寫出釋放了多少 MiB。
+7. 依 research-policy 查證會過期的事實。一定要打開原文核對，不能只看搜尋摘要；一般 JavaScript 頁面可用許可的瀏覽器工具；遇到明確存取拒絕、付費牆或授權限制就停止該取得途徑，找合法公開一手來源或標限制，不換工具繞過。講時事的 podcast，這一步通常最花時間。
+8. 寫到 `paths` 的 `note`，執行結構檢查（reading-v3 可加 `--coverage WORK/coverage.json`），逐項處理錯誤與解釋警告，再依 note-format 完成人工來源與語意核對；`ok: true` 不是內容已驗證：
 
    ```bash
    uv run ~/.agents/skills/media-note/scripts/medianote.py check "<paths 輸出的 note>"
    ```
 
-8. 回報：筆記路徑、逐字稿來源（字幕或 ASR）、嵌入幾張圖／頁、可信度問題、講者說法和一手資料不一致的地方。
+9. 回報：筆記路徑、逐字稿來源（字幕或 ASR）、嵌入幾張圖／頁、可信度問題、講者說法和一手資料不一致的地方，以及 `cleanup` 釋放的空間。
 
 vault 一般寫入規則看 `vaults` 與 AGENTS：預設只新增，Business&Finance 原文凍結、清冊不動。使用者明確授權改既存 skill 生成筆記時，先以 source ID／生成紀錄列遷移 manifest，備份與前置 hash，保留身分、路徑、人改、原圖與連結，發布後讀回；未知生成來源或缺完整素材的篇目不要猜改。各來源只由指定協調者發布，同時寫入即停止。技術進度與備份留既有工作區，不散布到讀者目錄；排程需另外授權。
 
 ## Gotchas
 
 - **不要從來源推測語言。** 中文授課環境的 ML 課也可能整堂講英文；強制用中文轉錄會得到亂碼，還因為一直重試解碼而慢 4 倍。driver 每 30 秒偵測一次語言；只有確定時才加 `--language zh|en`。
+- **Codex 不能當轉錄後備**：Codex CLI 只接受圖片附件，2026-11-30 要它轉錄 m4a 時回答無法直接聽取音訊，所以後備順序只有 agy → Whisper。
+- **agy 在 print 模式不用 `--dangerously-skip-permissions`**：driver 只讓它讀切好的音檔、把逐字稿印到 stdout，stdin 一律關閉（否則會卡住）。
 - **Whisper 提示詞只影響第一個 30 秒窗口**（mlx-whisper 0.4.3 在關閉「參考前文」的防幻覺設定下無法延續提示），所以專有名詞常錯：「股癌／謝孟恭」→「古埃／聖夢恭」、Yann LeCun →「Yang Li Kun」。用 probe metadata 與 PDF 術語校正，沒有依據的名字不要猜；課程筆記要附一張「聽成 → 實際」對照表。
 - **字幕可能晚幾小時才上傳。** M觀點 EP336 上傳隔天就有 `zh-TW` 字幕；剛上架的影片 probe 說要 ASR 時，可以問使用者要不要等。
 - **yt-dlp 需要 JavaScript 執行環境**解 YouTube 的驗證；driver 自動帶 `--js-runtimes node`，沒有 node/deno 時格式和字幕會默默消失。yt-dlp 每次都跑 `@latest`。
@@ -141,13 +156,15 @@ vault 一般寫入規則看 `vaults` 與 AGENTS：預設只新增，Business&Fin
 - **PDF 頁碼用 PDF 第幾頁**（`p.N`），投影片上印的頁碼常差 1。
 - 課堂錄音常在開課後才開始錄、下課休息時暫停：ML Week2 從第一份講義 p.4 開始，最後 14 分鐘講迴歸時兩份講義都沒有對應頁。
 - 主持人講的數字和日期常和一手來源有出入（例：OpenAI 發表日 9/8 被說成 9/9；OpenAI 對「有沒有用到使用者資料」的回應比轉述保留）。差異寫進 `> [!research]-`，不要默默改掉講者說法。
-- 可調的環境變數：`MEDIANOTE_CACHE`（快取位置）、`MEDIANOTE_ASR_MODEL`（轉錄模型）、`MEDIANOTE_VAULTS`（vault 設定檔）、`MEDIANOTE_YTDLP_ARGS`（額外 yt-dlp 參數）。
+- **總覽圖不手寫 SVG 座標、不用 Mermaid**：中文換行與方塊高度估錯就會溢出，Mermaid 的字又小又擠。內容寫進 `overview.json`，版面交給 `overview`；文字太多它會警告，那代表細節該回到正文。
+- 可調的環境變數：`MEDIANOTE_CACHE`（快取位置）、`MEDIANOTE_ASR_MODEL`（Whisper 模型）、`MEDIANOTE_AGY_MODEL`（agy 模型，預設 gemini-4-carbon-high）、`MEDIANOTE_AGY_CHUNK_S`（每段秒數，預設 600）、`MEDIANOTE_AGY_PARALLEL`（同時送幾段，預設 3）、`MEDIANOTE_AGY_TIMEOUT_S`（每段逾時，預設 900）、`MEDIANOTE_VAULTS`（vault 設定檔）、`MEDIANOTE_YTDLP_ARGS`（額外 yt-dlp 參數）。
 
 ## Troubleshooting
 
 | 症狀 | 處理 |
 | --- | --- |
 | `Failed to initialize cache at ~/.cache/uv` | 在 Codex 沙箱內：用提升權限重跑 |
+| `agy ASR unavailable … falling back to whisper` | agy 失敗已自動改用 Whisper；看 stderr 的原因（逾時、截斷、未登入），要強制 agy 就加 `--asr-backend agy` 重跑 |
 | `mlx-whisper cannot reach the Apple GPU (Metal)` | 轉錄必須在沙箱外執行：用提升權限重跑 |
 | `YouTube asked to sign in to confirm you're not a bot` | 稍後重試；使用者明確同意後才設 `MEDIANOTE_YTDLP_ARGS='--cookies-from-browser chrome'`（會讀瀏覽器 cookie） |
 | `WARNING: no node/deno/bun on PATH` | 先用已安裝的 node／deno；缺少就回報，安裝另依使用者授權 |
@@ -157,6 +174,13 @@ vault 一般寫入規則看 `vaults` 與 AGENTS：預設只新增，Business&Fin
 | `check`：`wikilink target not found` | 刪掉捏造的連結，或改連真的存在的筆記 |
 | `check`：`gap after previous section` | 補上缺的時間段（業配也要一行） |
 | `check` warnings：`check first-use explanations for: …` | 在該縮寫第一次出現的句子就地加括號說明 |
+| `check`：`overview must be an image … not Mermaid`／`missing overview image` | 用 `overview` 產生 SVG 取代 Mermaid，貼在一分鐘看完與第一個 H2 之間 |
+| `check`：`heading jumps from H2 to H4` | 補上中間的 H3，或把 H4 升成 H3（3.4 起） |
+| `check` warnings：`question sections are flat H2s` | 依講述順序把同主題的問題小節收進主題 H2，原本的 H2 降成 H3（3.4 起） |
+| `check` warnings：`H2 has a single H3` | 把唯一的問題併進 H2，例如 `## SVM：為什麼選邊界最寬的分隔線？` |
+| `check`：`missing > [!abstract] 一分鐘看完` | 在 H1 下一行加展開的一分鐘看完（3.3 起必備；舊版筆記不受影響） |
+| `export-frames`：`Video … is gone (removed by cleanup)` | 重跑 `frames <URL>` 重新下載，再用同樣的候選編號匯出 |
+| `overview` 沒有 `preview_png` | 沒有 Quick Look（非 macOS 或沙箱）；直接在 Obsidian 打開 SVG 檢查並據實記錄 |
 
 ## 測試
 

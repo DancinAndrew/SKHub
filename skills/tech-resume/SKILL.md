@@ -1,8 +1,6 @@
 ---
 name: tech-resume
-description: Review, rewrite and tailor software / AI / data / solution-engineering resumes with hiring-manager principles — 6-second scan, impact bullets, one version
-  per job description, no ATS myths. Also covers LinkedIn, GitHub profile and cover letters for job hunting. Use when the user says "看我的履歷", "履歷健檢", "幫我改履歷", "改 bullet",
-  "針對這個 JD 改履歷", "review my resume", "tailor my resume", "rewrite these bullets", or hands over a resume PDF/text, a job description, or a cover-letter draft.
+description: Review, rewrite and tailor technical job resumes, LinkedIn profiles and job cover letters. Use for standalone job-CV writing and bullet editing; graduate application CVs and essays use grad-application-writer, while job evaluation and tracking use career-ops.
 metadata:
   origin: personal — principles paraphrased and condensed from Gergely Orosz, "The Tech Resume Inside Out" (ByteByteGo course edition). Not a copy of the book.
 ---
@@ -30,7 +28,7 @@ For 履歷健檢 or an audit before rewriting, read [health-check guidance](refe
 - 目標職類（例：SE/FDE、Backend、AI/ML、Data）與年資級別
 - 有沒有具體 JD：有 → 模式 B；沒有 → 模式 A 並建議分版本
 - 目標市場與公司類型：大型科技 generalist／特定技術棧公司／顧問或外包／小新創
-- 用途是求職還是升學：升學（研究所申請）慣例不同，依 [references/grad-school.md](references/grad-school.md)，並先查該學程官方規定
+- 用途是升學時，依 [references/grad-school.md](references/grad-school.md) 轉交 grad-application-writer；到此停止本技能的求職流程，不另做6秒掃描或套用求職篇幅。
 
 ## 模式 A：健檢（Review）
 

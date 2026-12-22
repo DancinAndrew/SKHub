@@ -61,7 +61,7 @@ def render_markdown(meta: dict[str, Any], segments: list[Segment]) -> str:
     if meta["method"].startswith("asr:"):
         lines += [
             "> [!warning] 自動轉錄稿",
-            "> 本機語音辨識產生，專有名詞、數字與標點可能有誤；開頭標 ⚠ 的句子可信度低（重複、亂碼或模型信心不足）。",
+            ("> 由 Gemini（agy）直接聽音訊產生" if "agy:" in meta["method"] else "> 本機語音辨識產生") + "，專有名詞、數字與標點可能有誤；開頭標 ⚠ 的句子可信度低（重複、亂碼或模型信心不足）。",
             "",
         ]
     headings = _headings(meta)
