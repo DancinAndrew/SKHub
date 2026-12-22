@@ -95,20 +95,20 @@ uv run ~/.agents/skills/media-note/scripts/medianote.py probe "https://www.youtu
      ```
 
 5. **逐字稿不寫進 vault。** 它只是中間產物，留在 `<work_dir>/transcript.md`；筆記裡不要放逐字稿連結，也不要加「與既有筆記的連結」那一節。
-6. **影片用完就刪。** 原圖匯出完、筆記寫好後，立刻刪掉這次下載的影片、音訊與 1 fps 縮圖，避免快取吃光硬碟（一部長影片 0.5–1 GB）：
+6. 依 research-policy 查證會過期的事實。一定要打開原文核對，不能只看搜尋摘要；一般 JavaScript 頁面可用許可的瀏覽器工具；遇到明確存取拒絕、付費牆或授權限制就停止該取得途徑，找合法公開一手來源或標限制，不換工具繞過。講時事的 podcast，這一步通常最花時間。
+7. 寫到 `paths` 的 `note`，執行結構檢查（reading-v3 可加 `--coverage WORK/coverage.json`），逐項處理錯誤與解釋警告，再依 note-format 完成人工來源與語意核對；`ok: true` 不是內容已驗證：
+
+   ```bash
+   uv run ~/.agents/skills/media-note/scripts/medianote.py check "<paths 輸出的 note>"
+   ```
+
+8. **影片用完就刪。** 查證與結構檢查都做完、確定不用再補圖後，立刻刪掉這次下載的影片、音訊與 1 fps 縮圖，避免快取吃光硬碟（一部長影片 0.5–1 GB）：
 
    ```bash
    uv run ~/.agents/skills/media-note/scripts/medianote.py cleanup --work "<transcript／frames 輸出的 work_dir>"
    ```
 
    它只刪快取資料夾內的下載素材，保留 `transcript.md/json`、字幕、`info.json`、`frames/candidates.json` 與候選縮圖總表（之後查證仍用得到）；指到快取以外的路徑會拒絕，所以不會碰到課程錄音等本機原始檔。批次或排程收尾時用 `cleanup --all --min-age-hours 2` 清掉整個快取裡兩小時沒動過的素材，正在下載或轉錄（檔案仍被開啟）的會自動跳過。回報時寫出釋放了多少 MiB。
-7. 依 research-policy 查證會過期的事實。一定要打開原文核對，不能只看搜尋摘要；一般 JavaScript 頁面可用許可的瀏覽器工具；遇到明確存取拒絕、付費牆或授權限制就停止該取得途徑，找合法公開一手來源或標限制，不換工具繞過。講時事的 podcast，這一步通常最花時間。
-8. 寫到 `paths` 的 `note`，執行結構檢查（reading-v3 可加 `--coverage WORK/coverage.json`），逐項處理錯誤與解釋警告，再依 note-format 完成人工來源與語意核對；`ok: true` 不是內容已驗證：
-
-   ```bash
-   uv run ~/.agents/skills/media-note/scripts/medianote.py check "<paths 輸出的 note>"
-   ```
-
 9. 回報：筆記路徑、逐字稿來源（字幕或 ASR）、嵌入幾張圖／頁、可信度問題、講者說法和一手資料不一致的地方，以及 `cleanup` 釋放的空間。
 
 ## 4. vault 寫入規則

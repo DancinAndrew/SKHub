@@ -40,4 +40,4 @@ uv run ~/.agents/skills/media-note/scripts/medianote.py frames "https://www.yout
 uv run ~/.agents/skills/media-note/scripts/medianote.py export-frames --work "$HOME/.cache/media-note/yt-8BN8p5xDkzw" --pick 1,9,20,28,38,46,52,61,74,83,99 --dest "<paths 輸出的 attachments_dir>"
 ```
 
-影片在筆記寫好後會用 `cleanup` 刪掉。之後若要補匯出原圖，重跑 `frames <URL>` 會重新下載，候選編號不變。
+影片在查證與檢查都做完後會用 `cleanup` 刪掉。之後若要補匯出原圖，重跑 `frames <URL>` 會重新下載，候選編號不變。
